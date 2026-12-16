@@ -17,7 +17,7 @@ The milestones below are proposals. Unchecked items, command examples and shortc
 - [x] **Make startup failures actionable.** CLI tests cover a missing executable and simulated FFmpeg library and frame rate failures. Errors retain the original diagnostic and suggest `FFMPEG_PATH` or an advertised `--camera-fps` value.
 - [x] **Automate the startup regression check.** `bun run test:smoke` checks a minute of mock preview updates in a pseudo-terminal, sends Q and verifies terminal restoration and exit code 0.
 - [ ] **Simplify installation.** Evaluate a Homebrew formula or standalone executable. Verify on a clean Mac without a checkout, including how users get FFmpeg for live capture.
-- [ ] **Refresh the README demo.** Show five distinct presets in a short looping GIF, with the command used to reproduce it.
+- [x] Show five presets in a looping README GIF with [instructions to reproduce it](../README.md#capture-and-export).
 
 ## v1.1 · Capture and share
 
