@@ -5,6 +5,7 @@ import { LABELS } from "./ascii/presets.ts";
 import type { Frame } from "./camera/types.ts";
 import { parseConfig } from "./config.ts";
 import { MockCamera, getNextPattern, type PatternName } from "./camera/mock-camera.ts";
+import { FileSource } from "./camera/file-source.ts";
 import { FfmpegCamera } from "./camera/ffmpeg-camera.ts";
 import { createShaderPipeline, type ShaderPipeline } from "./pipeline/shader-pipeline.ts";
 import { getNextEffect, type EffectName } from "./pipeline/effects.ts";
@@ -14,12 +15,20 @@ import { TuiCamApp } from "./app/app.ts";
 import type { CameraSource } from "./camera/types.ts";
 import type { Action } from "./app/controls.ts";
 
-const config = parseConfig();
+const config = (() => {
+  try {
+    return parseConfig();
+  } catch (error) {
+    console.error(`tui-cam: ${error}`);
+    process.exit(1);
+  }
+})();
 
 // State
 let currentEffect: EffectName = config.effect as EffectName;
 let mirror = config.mirror;
 let paused = false;
+let replaying = false;
 let supersample = false;
 
 // Camera is created in main() after we know the output dimensions
@@ -91,7 +100,16 @@ function handleAction(action: Action): void {
       void exportGif();
       break;
     case "toggle-pause":
+      if (replaying) break;
+      if (camera instanceof FileSource && camera.ended && !camera.still) {
+        replaying = true;
+        paused = false;
+        camera.stop();
+        void camera.start().catch(error => cleanup(String(error))).finally(() => replaying = false);
+        break;
+      }
       paused = !paused;
+      if (camera instanceof FileSource) camera.setPaused(paused);
       break;
     case "cycle-effect":
       currentEffect = getNextEffect(currentEffect);
@@ -135,25 +153,27 @@ async function main() {
   app.statusBar.visible = !config.fullscreen;
 
   // Keep source pixels independent of terminal size for resize and 2x4 Braille.
-  const outWidth = config.width ?? 640;
-  const outHeight = config.height ?? 360;
+  let outWidth = config.width ?? 640;
+  let outHeight = config.height ?? 360;
   const exposure = new Exposure();
   let input: Frame | undefined;
   let previousEffect: EffectName | undefined;
   let previousMirror = mirror;
   let elapsed = 0;
 
-  if (config.mock) {
+  if (config.input) {
+    camera = new FileSource(config.input, outWidth, outHeight, config.fps);
+  } else if (config.mock) {
     camera = new MockCamera(outWidth, outHeight, config.fps, config.mockPattern as PatternName);
   } else {
     camera = new FfmpegCamera(outWidth, outHeight, config.fps, config.cameraIndex, config.cameraFps);
   }
 
-  // Create pipeline — input and output dimensions now match
-  pipeline = await createShaderPipeline(outWidth, outHeight, config.gpu);
-
-  // Start camera
   await camera.start();
+  if (camera instanceof FileSource) {
+    ({ width: outWidth, height: outHeight } = camera.dimensions);
+  }
+  pipeline = await createShaderPipeline(outWidth, outHeight, config.gpu);
 
   // Initialize ramp in viewport
   app.setRamp(getRamp(mapper.getRampName()));
@@ -185,13 +205,14 @@ async function main() {
   };
 
   // Frame callback - called each frame by OpenTUI's render loop
-  app.renderer.setFrameCallback(async (_deltaTime: number) => {
+  app.renderer.setFrameCallback(async (deltaTime: number) => {
     // Concurrency guard: skip if previous frame is still processing
     if (processing) return;
     processing = true;
 
     try {
-      if (camera instanceof FfmpegCamera && !camera.isRunning()) {
+      if (replaying) return;
+      if ((camera instanceof FfmpegCamera || camera instanceof FileSource) && !camera.isRunning()) {
         const error = camera.lastError;
         // Restore the terminal after OpenTUI finishes this render pass.
         setImmediate(() => cleanup(error));
@@ -225,9 +246,20 @@ async function main() {
       const frame = paused && input ? null : camera.getFrame();
       const fresh = frame && frame.timestamp !== lastFrameTimestamp;
       if (fresh) {
-        elapsed += lastFrameTimestamp < 0 ? 0 : Math.min(100, frame.timestamp - lastFrameTimestamp);
+        if (camera instanceof FileSource) elapsed = frame.timestamp;
+        else elapsed += lastFrameTimestamp < 0 ? 0 : Math.min(100, frame.timestamp - lastFrameTimestamp);
         lastFrameTimestamp = frame.timestamp;
-        input = exposure.apply(frame, config.autoExposure && !config.mock);
+        input = exposure.apply(frame, config.autoExposure && camera instanceof FfmpegCamera);
+      }
+      if (camera instanceof FileSource) {
+        if (camera.ended && !camera.still && status.source !== "ended" && !app.statusBar.visible) {
+          app.viewport.notify("End of video. Press Space to replay");
+        }
+        status.source = camera.still ? "image" : camera.ended ? "ended" : "video";
+        if (camera.still && !paused) {
+          elapsed += deltaTime;
+          app.viewport.setTime(elapsed);
+        }
       }
       if (!input || (!fresh && currentEffect === previousEffect && previousMirror === mirror)) {
         app.updateStatus(status);
@@ -249,7 +281,7 @@ async function main() {
            if (camera instanceof FfmpegCamera) {
              status.debugInfo = camera.getDebugStats();
            } else {
-             status.debugInfo = "mock";
+             status.debugInfo = status.source;
            }
         }
         

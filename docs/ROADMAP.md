@@ -26,14 +26,12 @@ The milestones below are proposals. Unchecked items, command examples and shortc
 - [x] Copy plain Unicode art with Y and save text with T, preserving line breaks and spacing.
 - [x] Press G to save the preceding five seconds as a looping GIF using bounded in-memory history. Preserve the actual animation timing and handle shorter sessions. Add timed capture from the CLI, for example `tui-cam --preset matrix --gif 5`.
 - [x] Start and stop MP4 recording with V and show a red elapsed-time indicator. Finalize the file on stop or normal quit.
-- [ ] Add a countdown and combine four snapshots into a photo booth strip.
-- [ ] Show the saved path or a useful error for every export format. Avoid overwriting existing files and test export failures without interrupting the preview. Text, PNG, GIF and MP4 exports now cover these cases.
-
-**Controls to resolve.** C returns to Classic and I saves a PNG snapshot. G saves a looping GIF. V toggles MP4 recording. B is proposed for photo booth. Update help and the README when the bindings ship.
+- [x] Press B for a three-second countdown before each of four snapshots and save a vertical PNG strip.
+- [x] Show the saved path or a useful error for every export format. Avoid overwriting existing files and test export failures without interrupting the preview. Text, PNG, photo booth, GIF and MP4 exports now cover these cases.
 
 ## v1.2 · More input sources
 
-- [ ] Open still images and local videos through the [camera source interface](../src/camera/types.ts) without requesting webcam access. Preserve video timing and define pause, replay and end-of-file behavior.
+- [x] Open still images and local videos through the [camera source interface](../src/camera/types.ts) without requesting webcam access. Space pauses and resumes playback. At the end, hold the final frame until Space replays the video.
 - [ ] Support noninteractive conversion, for example `tui-cam avatar.png --export avatar.txt` and `tui-cam clip.mp4 --preset blueprint --export clip.gif`. Check output dimensions, duration and exit codes.
 - [ ] Add opt-in screen capture with `--screen`. Handle denied permissions and clearly identify the active source.
 

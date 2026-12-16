@@ -5,6 +5,7 @@ export type Action =
   | "toggle-gallery"
   | `preset-${Preset}`
   | "copy-text"
+  | "toggle-booth"
   | "toggle-video"
   | "save-gif"
   | "save-png"
@@ -30,10 +31,11 @@ export const KEY_BINDINGS: KeyBinding[] = [
   { key: "c", action: "preset-classic", label: "Classic view" },
   { key: "v", action: "toggle-video", label: "Start/stop MP4" },
   { key: "g", action: "save-gif", label: "Save last 5s as GIF" },
+  { key: "b", action: "toggle-booth", label: "Start/cancel photo booth" },
   { key: "i", action: "save-png", label: "Save PNG snapshot" },
   { key: "t", action: "save-text", label: "Save text file" },
   { key: "y", action: "copy-text", label: "Copy text" },
-  { key: "space", action: "toggle-pause", label: "Pause/Resume" },
+  { key: "space", action: "toggle-pause", label: "Pause/resume/replay" },
   { key: "e", action: "cycle-effect", label: "Cycle effect" },
   { key: "r", action: "cycle-ramp", label: "Cycle ramp" },
   { key: "m", action: "toggle-mirror", label: "Toggle mirror" },

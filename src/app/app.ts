@@ -80,7 +80,7 @@ export class TuiCamApp {
       this.onAction("quit");
       return;
     }
-    if (key.ctrl && key.name === "v") return;
+    if (key.ctrl && (key.name === "v" || key.name === "b")) return;
 
     // Help overlay toggle
     if (this.helpVisible && key.name !== "h") {
@@ -92,14 +92,18 @@ export class TuiCamApp {
     if (action) {
       if (action === "save-png" || action === "copy-text" || action === "save-text") {
         void this.exportFrame(action);
+      } else if (action === "toggle-booth") {
+        this.viewport.toggleBooth();
       } else if (action === "toggle-fullscreen") {
         this.statusBar.visible = !this.statusBar.visible;
       } else if (action === "toggle-gallery") {
+        this.viewport.cancelBooth();
         this.viewport.gallery = !this.viewport.gallery;
       } else if (action.startsWith("preset-")) {
         this.viewport.preset = action.slice(7) as Preset;
         this.viewport.gallery = false;
       } else if (action === "toggle-help") {
+        this.viewport.cancelBooth();
         this.toggleHelp();
       } else {
         this.onAction(action);

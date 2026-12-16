@@ -1,6 +1,6 @@
 # tui-cam
 
-Real-time ASCII webcam viewer for the terminal. Captures video from your webcam (or generates test patterns) and renders it using character ramps, colored half-blocks or Braille dots.
+Render your webcam, local images, videos or test patterns in the terminal using character ramps, colored half-blocks or Braille dots.
 
 Built with [OpenTUI](https://opentui.com) and [Bun](https://bun.sh).
 
@@ -30,15 +30,15 @@ Built with [OpenTUI](https://opentui.com) and [Bun](https://bun.sh).
 
 ## Roadmap
 
-MP4 recording, looping GIFs, PNG snapshots and Unicode text exports are available now. The [roadmap](docs/ROADMAP.md) tracks remaining v1.0 checks, capture and export, new inputs, custom presets and OBS integration.
+MP4 recording, looping GIFs, photo booth strips, PNG snapshots and Unicode text exports are available now. The [roadmap](docs/ROADMAP.md) tracks remaining v1.0 checks, capture and export, new inputs, custom presets and OBS integration.
 
 ## Requirements
 
 - [Bun](https://bun.sh) v1.3+ — The JavaScript runtime that's fast enough to make this nonsense work
-- [ffmpeg](https://ffmpeg.org/) — For live webcam capture and MP4 recording. Recording requires the libx264 encoder, even with `--mock`.
+- [ffmpeg](https://ffmpeg.org/) — For local images and videos, live webcam capture and MP4 recording. Recording requires the libx264 encoder, even with `--mock`.
 - **macOS** (currently uses AVFoundation for camera access)
 - A terminal that supports Unicode half-block characters (most modern terminals do)
-- A webcam (or the willingness to use `--mock` mode and pretend)
+- A webcam only for live capture
 
 ## Install
 
@@ -55,6 +55,21 @@ bun install
 ```bash
 bun run start
 ```
+
+### Still images and local videos
+
+Pass one local file path before or after the options. Quote paths containing spaces. File mode skips webcam access and automatic exposure correction.
+
+```bash
+bun run start screenshots/live.png --preset braille
+bun run start --color "my photo.jpg"
+bun run start clip.mp4 --preset thermal
+bun run start clip.mov --preset matrix --gif 5
+```
+
+Videos play silently at their original speed, sampled at the terminal frame rate. Press **Space** to pause or resume. At the end, the last frame stays on screen for styling and export. Press **Space** again to replay from the beginning. Still images stay open until you quit, and **Space** freezes animated presets.
+
+FFmpeg determines which formats are available. Only local file paths are accepted. For files, `--resolution` sets the maximum decoded width and height while preserving proportions. The terminal then crops from the center as it does for the webcam. All preview controls and exports, including photo booth strips, work with file input.
 
 ### Mock camera (no webcam needed)
 
@@ -136,10 +151,11 @@ bun run start --camera 1
 | `F` | Toggle fullscreen |
 | `V` | Start or stop MP4 recording |
 | `G` | Save the last five seconds as a looping GIF |
+| `B` | Start or cancel a four-shot photo booth strip |
 | `I` | Save a PNG snapshot |
 | `T` | Save Unicode art as a text file |
 | `Y` | Copy Unicode art to the macOS clipboard |
-| `Space` | Pause / Resume            |
+| `Space` | Pause, resume or replay a finished video |
 | `E`     | Cycle effect              |
 | `R`     | Cycle character ramp      |
 | `M`     | Toggle mirror             |
@@ -173,6 +189,12 @@ bun run start --mock --pattern sinewave --preset thermal --gif 5
 You can switch presets mid-clip. Pausing holds the image while time continues. Opening the gallery, resizing the preview or toggling fullscreen starts a fresh history and resets timed capture. Controls and notifications stay out of the GIF.
 
 The app keeps up to five seconds of styled cells in memory, with a 16 MiB limit for the cell data. It samples at most once every 80 ms and uses the actual elapsed time between samples. GIFs fit within 800 × 600 pixels and loop indefinitely.
+
+### Take a photo booth strip
+
+Choose a preset and press **B**. A three-second countdown runs before each of four shots. Switch presets or effects between shots to mix styles. **Space** freezes the camera image while the countdown continues. Press **B** again to cancel. Opening the gallery or help also discards the unfinished strip.
+
+After the fourth shot, the app shows the filename of a single `tui-cam-*.png` in the current directory. The shots run from top to bottom with white borders and gaps. The first shot sets the size of each panel, up to 1280 × 720 pixels. If you resize the terminal, later shots fit the panel with black bars as needed. The countdown and controls stay out of the image.
 
 ### Save a PNG snapshot
 
@@ -243,7 +265,7 @@ This would skip the "capture terminal output" step but requires writing a virtua
 ### Pipeline Flow
 
 ```
-Webcam (ffmpeg) / Mock patterns
+Webcam (ffmpeg) / Local image or video (ffmpeg) / Mock patterns
   ↓
 Raw RGBA frames → stable copy and adaptive exposure (live only)
   ↓
@@ -272,6 +294,7 @@ src/
     types.ts              Frame + CameraSource interfaces
     mock-camera.ts        Animated test pattern generator
     ffmpeg-camera.ts      Live webcam via ffmpeg subprocess
+    file-source.ts        Still image and timed video playback via ffmpeg
   pipeline/
     shader-pipeline.ts    GPU pipeline + CPU fallback, factory
     effects.ts            Image effects (CPU implementations)
@@ -297,7 +320,7 @@ bun run test
 bun run test:smoke
 ```
 
-The fast suite includes CLI startup failures using a missing executable and simulated FFmpeg errors. The separate smoke test runs an animated mock preview in a pseudo-terminal for 60 seconds, checks for updates every five seconds, then presses Q and verifies terminal restoration and a clean exit. Both run without webcam access.
+The fast suite uses FFmpeg to test file playback and includes CLI startup failures using a missing executable and simulated FFmpeg errors. The separate smoke test runs an animated mock preview in a pseudo-terminal for 60 seconds, checks for updates every five seconds, then presses Q and verifies terminal restoration and a clean exit. Both run without webcam access.
 
 ## Troubleshooting
 

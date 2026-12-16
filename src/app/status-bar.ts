@@ -59,10 +59,14 @@ export class StatusBar extends Renderable {
     const parts: string[] = [];
 
     parts.push("TUI-CAM");
+    const ended = info.source === "ended";
+    if (ended) parts.push("End (Space replay)");
+    if (info.source === "image") parts.push("Image");
+    if (info.source === "video") parts.push("Video");
     parts.push(info.preset);
-    parts.push(info.paused ? "⏸" : "▶");
+    if (!ended) parts.push(info.paused ? "⏸" : "▶");
     parts.push(`${info.width}x${info.height}`);
-    parts.push(`${info.fps}fps`);
+    if (!ended && info.source !== "image") parts.push(`${info.fps}fps`);
     parts.push(info.effect);
     if (["Classic", "Ghost", "Glitch"].includes(info.preset)) parts.push(info.ramp);
     if (info.mirror) parts.push("mirror");

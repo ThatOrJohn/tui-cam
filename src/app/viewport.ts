@@ -1,3 +1,4 @@
+import { PhotoBooth } from "../ascii/booth.ts";
 import { FrameHistory } from "../ascii/history.ts";
 import { Renderable, RGBA, type OptimizedBuffer, type RenderContext, type RenderableOptions } from "@opentui/core";
 import type { ProcessedFrame } from "../pipeline/shader-pipeline.ts";
@@ -17,11 +18,47 @@ export class AsciiViewport extends Renderable {
   private time = 0;
   private displayed?: StyledFrame;
   recordingSince?: number;
+  private booth?: PhotoBooth;
   private notice = "";
   private noticeUntil = 0;
 
   get snapshot(): StyledFrame | undefined {
     return this.gallery ? undefined : this.displayed;
+  }
+
+  toggleBooth(): void {
+    if (this.booth) return this.cancelBooth();
+    if (!this.snapshot) {
+      this.notify(this.gallery ? "Select a preset before starting photo booth" : "Waiting for a frame");
+      return;
+    }
+    this.booth = new PhotoBooth(performance.now());
+    this.noticeUntil = 0;
+    this.requestRender();
+  }
+
+  cancelBooth(): void {
+    if (!this.booth) return;
+    this.booth = undefined;
+    this.notify("Photo booth cancelled");
+  }
+
+  private drawBooth(buffer: OptimizedBuffer, cells: StyledFrame, now: number): void {
+    if (!this.booth) return;
+    try {
+      const path = this.booth.update(cells, now);
+      if (path) {
+        this.booth = undefined;
+        this.notify(`Saved ${path}`);
+        return;
+      }
+      const label = this.booth.label(now).slice(0, this.width);
+      buffer.drawText(label, this.x + Math.floor((this.width - label.length) / 2),
+        this.y + Math.floor(this.height / 2), dark, accent);
+    } catch (error) {
+      this.booth = undefined;
+      this.notify(`Photo booth failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   notify(message: string): void {
@@ -41,6 +78,10 @@ export class AsciiViewport extends Renderable {
     this.color = options.color ?? false;
   }
 
+  setTime(time: number): void {
+    this.time = time;
+  }
+
   updateFrame(frame: ProcessedFrame, time: number): void {
     this.currentFrame = frame;
     this.time = time;
@@ -49,8 +90,13 @@ export class AsciiViewport extends Renderable {
   protected override renderSelf(buffer: OptimizedBuffer): void {
     this.displayed = undefined;
     this.drawPreview(buffer);
-    if (this.displayed) this.history.add(this.displayed, performance.now());
-    else this.history.clear();
+    const now = performance.now();
+    if (this.displayed) {
+      this.history.add(this.displayed, now);
+      this.drawBooth(buffer, this.displayed, now);
+    } else {
+      this.history.clear();
+    }
     if (performance.now() < this.noticeUntil && this.height > 0) {
       buffer.drawText(this.notice.slice(0, this.width), this.x, this.y + this.height - 1, accent, dark);
     }
