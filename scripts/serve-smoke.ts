@@ -11,11 +11,14 @@ const child = Bun.spawn(["./tui-cam", "--mock", "--serve", "--preset", "thermal"
 });
 const terminal = child.terminal!;
 let socket: WebSocket | undefined;
+const camera = Bun.argv.includes("--camera");
+let probe: Bun.Subprocess | undefined;
 const timeout = setTimeout(() => {
   console.error("Browser source timed out", output.slice(-300));
+  probe?.kill();
   child.kill();
   process.exit(1);
-}, 15000);
+}, camera ? 120000 : 15000);
 
 try {
   for (let i = 0; i < 100 && !output.includes("127.0.0.1") && child.exitCode === null; i++) {
@@ -41,6 +44,10 @@ try {
   }
   const live = await next();
   assert(!live.equals(await next()), "Mock video should move");
+  if (camera) {
+    probe = Bun.spawn(["swift", "scripts/camera-probe.swift"], { stdout: "inherit", stderr: "inherit" });
+    assert.equal(await probe.exited, 0, "Native camera probe failed");
+  }
   terminal.write(" ");
   await Bun.sleep(300);
   const frozen = await next();

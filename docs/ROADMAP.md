@@ -52,7 +52,8 @@ The milestones below are proposals. Unchecked items, command examples and shortc
 
 ## Later experiments
 
-- [ ] Investigate a native virtual camera that works without OBS.
+- [x] Investigate a [native macOS virtual camera without OBS](NATIVE_CAMERA.md). Verified the Swift producer with 720p mock video.
+- [ ] Provision and build the macOS host and camera extension, then verify device selection, playback and disconnect behavior in Zoom with OBS closed.
 - [ ] Explore opt-in, on-device face tracking, automatic framing, extra facial detail and gesture-triggered snapshots. Ghost already provides motion trails.
 - [ ] Revisit GPU processing only if profiling identifies a bottleneck. Verify actual frame processing, reliable startup and CPU fallback before enabling it by default.
 - [ ] Evaluate the [original rendering experiments](ARCHITECTURE.md#rendering-experiments), including low-bandwidth SSH output and text-based recording and replay.

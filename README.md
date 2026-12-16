@@ -312,6 +312,8 @@ Vision checks for people in each frame. An empty scene should be transparent, so
 
 ### OBS Virtual Camera in Zoom
 
+The [native macOS experiment](docs/NATIVE_CAMERA.md) processes the live feed without OBS. It does not yet expose a camera to Zoom.
+
 You can check the full path in Zoom Workplace’s local preview without joining a meeting. Start with the mock Thermal feed above so the test pattern is easy to identify.
 
 1. In OBS, make sure the Browser Source fills the scene. For a 720p test, set both the base canvas and output resolution to 1280 × 720 under **Settings → Video**.
