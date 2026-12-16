@@ -235,6 +235,8 @@ async function main() {
       }
       const history = app.viewport.history;
       if (config.gifSeconds && history.started !== undefined) {
+        // More frames can arrive before deferred cleanup stops the renderer.
+        if (pendingGif) return;
         const end = history.started + config.gifSeconds * 1000;
         if (performance.now() >= end) {
           // End exactly on the requested boundary, even on a slow render tick.

@@ -78,10 +78,15 @@ test("worker writes looping GIFs with distinct frame delays and propagates save 
   }
 });
 
-test("--gif captures a moving preview, restores the terminal and exits", async () => {
+test.each([0, 250])("--gif saves once and restores the terminal with %i ms cleanup delay", async (delay) => {
   const cwd = mkdtempSync(join(tmpdir(), "tui-cam-cli-"));
   let output = "";
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../index.ts"),
+  // Let more render ticks run between the capture deadline and deferred cleanup.
+  const preload = join(cwd, "delay-cleanup.js");
+  if (delay) {
+    await Bun.write(preload, `globalThis.setImmediate = (fn, ...args) => setTimeout(fn, ${delay}, ...args);`);
+  }
+  const child = Bun.spawn([process.execPath, ...(delay ? ["--preload", preload] : []), join(import.meta.dir, "../index.ts"),
     "--mock", "--pattern", "sinewave", "--preset", "thermal", "--gif", "1"], {
     cwd, terminal: { cols: 32, rows: 12, data(_, bytes) { output += Buffer.from(bytes).toString(); } },
   });
@@ -89,7 +94,7 @@ test("--gif captures a moving preview, restores the terminal and exits", async (
   try {
     expect(await child.exited).toBe(0);
     expect(output).toContain("\x1b[?1049l");
-    const files = readdirSync(cwd);
+    const files = readdirSync(cwd).filter(name => name.endsWith(".gif"));
     expect(files).toHaveLength(1);
     expect(output).toContain("Saved " + files[0]);
     const bytes = Buffer.from(await Bun.file(join(cwd, files[0]!)).bytes());
