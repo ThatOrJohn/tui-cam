@@ -3,6 +3,7 @@ import { shortcuts, type Preset } from "../ascii/presets.ts";
 export type Action =
   | "save-preset"
   | "load-preset"
+  | "toggle-background"
   | "toggle-editor"
   | "toggle-fullscreen"
   | "toggle-gallery"
@@ -29,6 +30,7 @@ export interface KeyBinding {
 }
 
 export const KEY_BINDINGS: KeyBinding[] = [
+  { key: "d", action: "toggle-background", label: "Toggle background removal" },
   { key: "a", action: "toggle-editor", label: "Edit (arrows, X reset)" },
   { key: "k", action: "save-preset", label: "Save named preset" },
   { key: "l", action: "load-preset", label: "Load preset file" },

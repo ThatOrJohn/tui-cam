@@ -1,4 +1,7 @@
+import type { PersonMask } from "../pipeline/person.ts";
+
 export interface Frame {
+  mask?: PersonMask;
   width: number;
   height: number;
   data: Uint8ClampedArray;

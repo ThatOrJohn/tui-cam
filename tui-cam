@@ -1,0 +1,4 @@
+#!/bin/sh
+# Use the project's pinned Bun even when invoked through a link on PATH.
+root=$(dirname "$(realpath "$0")")
+exec "$root/node_modules/.bin/bun" "$root/src/index.ts" "$@"

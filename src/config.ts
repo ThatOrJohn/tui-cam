@@ -12,6 +12,8 @@ export interface AppConfig extends Look {
   input?: string;
   exportPath?: string;
   size?: { cols: number; rows: number };
+  serve: boolean;
+  removeBackground: boolean;
   fullscreen: boolean;
   gifSeconds?: number;
   autoExposure: boolean;
@@ -36,6 +38,8 @@ export function parseConfig(args = Bun.argv.slice(2)): AppConfig {
       gif: { type: "string" }, "camera-fps": { type: "string" }, resolution: { type: "string" },
       "preset-file": { type: "string" }, preset: { type: "string" }, ramp: { type: "string" }, camera: { type: "string" },
       fps: { type: "string" }, pattern: { type: "string" }, effect: { type: "string" },
+      "remove-background": { type: "boolean" },
+      serve: { type: "boolean" },
       fullscreen: { type: "boolean" }, "no-auto-exposure": { type: "boolean" },
       screen: { type: "boolean" }, mock: { type: "boolean" }, gpu: { type: "boolean" }, "no-gpu": { type: "boolean" },
       mirror: { type: "boolean" }, color: { type: "boolean" }, debug: { type: "boolean" },
@@ -56,6 +60,7 @@ export function parseConfig(args = Bun.argv.slice(2)): AppConfig {
   if (!Number.isFinite(fps) || fps <= 0) throw new Error("Expected a positive --fps value");
 
   const exportPath = values.export;
+  if (values.serve && exportPath !== undefined) throw new Error("Choose --serve or --export");
   if (exportPath !== undefined) {
     if (!input) throw new Error("--export requires a local image or video");
     if (values.gif !== undefined) throw new Error("Choose --export or --gif");
@@ -102,6 +107,8 @@ export function parseConfig(args = Bun.argv.slice(2)): AppConfig {
 
   return {
     input, exportPath, size, preset, ramp, gifSeconds,
+    removeBackground: !!values["remove-background"],
+    serve: !!values.serve,
     fullscreen: !!values.fullscreen,
     screen: !!values.screen,
     autoExposure: !values.screen && !values["no-auto-exposure"],

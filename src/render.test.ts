@@ -7,6 +7,12 @@ import { shortcuts } from "./ascii/presets.ts";
 import { Exposure } from "./pipeline/exposure.ts";
 import { parseConfig } from "./config.ts";
 
+test("the browser source is opt-in and requires interactive mode", () => {
+  expect(parseConfig([]).serve).toBe(false);
+  expect(parseConfig(["--mock", "--serve"]).serve).toBe(true);
+  expect(() => parseConfig(["image.png", "--export", "out.png", "--serve"])).toThrow("--serve");
+});
+
 test("CLI selects presets and validates input", () => {
   expect(parseConfig(["--preset", "crt", "--fullscreen", "--no-auto-exposure"]))
     .toMatchObject({ preset: "crt", fullscreen: true, autoExposure: false });

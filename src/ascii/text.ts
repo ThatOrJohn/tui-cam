@@ -1,10 +1,11 @@
 import { saveExport } from "./save.ts";
-import type { StyledFrame } from "./render.ts";
+import { visible, type StyledFrame } from "./render.ts";
 
-export function frameText({ glyphs, cols, rows }: StyledFrame): string {
+export function frameText({ glyphs, cols, rows, matte }: StyledFrame): string {
   const lines: string[] = [];
   for (let y = 0; y < rows; y++) {
-    lines.push(String.fromCodePoint(...glyphs.subarray(y * cols, (y + 1) * cols)));
+    const line = glyphs.subarray(y * cols, (y + 1) * cols);
+    lines.push(String.fromCodePoint(...(matte ? line.map((g, x) => visible(matte, x, y) ? g : 32) : line)));
   }
   return lines.join("\n");
 }

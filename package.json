@@ -1,11 +1,14 @@
 {
   "name": "tui-cam",
   "version": "1.0.0",
+  "bin": { "tui-cam": "./tui-cam" },
   "module": "src/index.ts",
   "type": "module",
   "private": true,
   "scripts": {
     "test": "bun test",
+    "test:serve": "bun run scripts/serve-smoke.ts",
+    "test:person": "bun run scripts/person-smoke.ts",
     "test:smoke": "bun run scripts/smoke.ts",
     "start": "bun run src/index.ts",
     "start:mock": "bun run src/index.ts --mock",

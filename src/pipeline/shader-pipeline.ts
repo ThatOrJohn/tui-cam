@@ -4,6 +4,8 @@ import { cpuMirror, cpuEdges, cpuInvert, cpuThreshold, cpuPosterize, cpuContrast
 
 
 export interface ProcessedFrame {
+  mask?: Frame["mask"];
+  mirrored?: boolean;
   luminance: Float32Array;
   color?: Uint8ClampedArray;
   width: number;
@@ -121,6 +123,7 @@ export class CpuShaderPipeline implements ShaderPipeline {
     return { 
       luminance, 
       color: processed.data,
+      mask: frame.mask, mirrored: mirror,
       width: outWidth, 
       height: outHeight 
     };

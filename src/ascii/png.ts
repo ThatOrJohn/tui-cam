@@ -8,7 +8,11 @@ function css(rgb: number) {
   return "#" + rgb.toString(16).padStart(6, "0");
 }
 
-export function rasterize({ cols, rows, glyphs, foreground, background }: StyledFrame, bounds?: { width: number; height: number; scale: number }) {
+export function rasterize(
+  { cols, rows, glyphs, foreground, background, matte }: StyledFrame,
+  bounds?: { width: number; height: number; scale: number },
+  backdrop: "transparent" | "black" = "transparent",
+) {
   // Load native font support only on first export, inside the app's error handler.
   const { createCanvas } = require("@napi-rs/canvas") as typeof import("@napi-rs/canvas");
   const w = cols * width;
@@ -51,6 +55,32 @@ export function rasterize({ cols, rows, glyphs, foreground, background }: Styled
     } else {
       ctx.fillText(String.fromCodePoint(glyph), x + width / 2, y + 18, width);
     }
+  }
+  if (matte) {
+    const alpha = createCanvas(matte.width, matte.height);
+    const mask = alpha.getContext("2d");
+    const image = mask.createImageData(matte.width, matte.height);
+    // Flip the mask before resampling so both orientations use identical
+    // interpolation at the boundary of the center crop.
+    for (let y = 0; y < matte.height; y++) {
+      const row = y * matte.width;
+      for (let x = 0; x < matte.width; x++) {
+        const col = matte.stepX < 0 ? matte.width - 1 - x : x;
+        image.data[4 * (row + x) + 3] = matte.data[row + col]!;
+      }
+    }
+    mask.putImageData(image, 0, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-in";
+    const left = matte.stepX < 0 ? matte.width - matte.left : matte.left;
+    ctx.drawImage(alpha, left, matte.top, Math.abs(matte.stepX) * cols, matte.stepY * rows, 0, 0, w, h);
+    if (backdrop === "black") {
+      ctx.resetTransform();
+      ctx.globalCompositeOperation = "destination-over";
+      ctx.fillStyle = "black";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.restore();
   }
   return canvas;
 }

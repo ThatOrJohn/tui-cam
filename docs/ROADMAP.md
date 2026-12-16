@@ -45,9 +45,10 @@ The milestones below are proposals. Unchecked items, command examples and shortc
 
 ## v2.0 · OBS and background removal
 
-- [ ] Add an opt-in, loopback-only browser source via `tui-cam --serve`. Stream the styled image at a fixed output size without terminal controls. Verify that terminal resizing leaves the OBS output stable and live preset changes appear in OBS.
-- [ ] Add optional local background removal and transparent output. Check edges around moving subjects and confirm that disabling removal restores the full frame.
-- [ ] Document and test the route from the browser source through OBS Virtual Camera to a meeting app. Today the [manual window capture workflow](../README.md#practical-options) is available.
+- [x] Add an opt-in, loopback-only [browser source](../README.md#obs-browser-source) via `tui-cam --serve`. Stream the styled image at a fixed output size without terminal controls. Verify that terminal resizing leaves the OBS output stable and live preset changes appear in OBS.
+- [x] Add [local background removal](../README.md#local-background-removal) with transparent Browser Source and PNG output. Checked a moving portrait at 16 positions and composited it over cyan in OBS. Disabling removal restored the original full-frame OBS screenshot byte for byte.
+- [x] Document the [OBS Virtual Camera route to Zoom](../README.md#obs-virtual-camera-in-zoom) and local preview checks.
+- [x] Verify motion, resizing and live presets in Zoom’s local preview. Tested with mock video on macOS 27.2.1, OBS 33.0.3 and Zoom Workplace 7.0.0. The paused image kept its framing when the terminal shrank from 110 × 32 to 50 × 14 with Help open. Game Boy applied while paused and Matrix animated after resuming.
 
 ## Later experiments
 

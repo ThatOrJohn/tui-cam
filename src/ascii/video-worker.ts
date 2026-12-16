@@ -7,7 +7,7 @@ let output: Canvas | undefined;
 
 self.onmessage = ({ data }: MessageEvent<StyledFrame>) => {
   try {
-    const frame = rasterize(data, { width: 1280, height: 720, scale: 1 });
+    const frame = rasterize(data, { width: 1280, height: 720, scale: 1 }, "black");
     // H.264 4:2:0 needs even dimensions. Keep the first frame's shape on resize.
     output ??= createCanvas(Math.ceil(frame.width / 2) * 2, Math.ceil(frame.height / 2) * 2);
     const { width, height } = output;

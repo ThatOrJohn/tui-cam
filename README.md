@@ -146,6 +146,8 @@ The renderer assumes cells twice as tall as they are wide. It fills the availabl
 | `--export <path>` | Convert a local file to TXT, PNG, GIF or MP4 and exit | off |
 | `--size <COLSxROWS>` | Set the character grid for `--export` | fit within 96×48 |
 | `--gif <seconds>` | Save a looping GIF and exit after 1–5 whole seconds of preview | off |
+| `--remove-background` | [Keep people and remove the background](#local-background-removal) using Apple Vision | off |
+| `--serve` | [OBS Browser Source](#obs-browser-source) on 127.0.0.1:8765 at 1280 × 720 | off |
 | `--fullscreen` | Use the whole terminal without the status bar | off |
 | `--no-auto-exposure` | Disable brightness correction for live input | correction on |
 | `--screen` | Capture the first active macOS display without audio | off |
@@ -191,6 +193,7 @@ bun run start --camera 1
 | `1–9`, `0` | Select preset |
 | `C` | Return to Classic |
 | `F` | Toggle fullscreen |
+| `D` | Toggle local background removal, including while paused |
 | `V` | Start or stop MP4 recording |
 | `G` | Save the last five seconds as a looping GIF |
 | `B` | Start or cancel a four-shot photo booth strip |
@@ -276,57 +279,63 @@ Press **Space** to freeze a frame or export while the preview is live. **T** sav
 
 Both shortcuts preserve spaces and line breaks and omit controls and colors. Paste into a monospaced editor with wrapping off. Try Classic or Braille for detail. Thermal, Game Boy and CRT use color to distinguish identical half-block glyphs, so plain text shows a grid of `▀`.
 
-## Can I use this as my video feed in a meeting app (e.g., Zoom)?
+## OBS Browser Source
 
-**Maybe!** But you'll need a virtual camera driver to pipe terminal output as a video source.
+Run `tui-cam --serve` if the launcher is on your PATH. From this checkout, use `./tui-cam --serve` or `bun run start --serve`. For a camera-free test, run the following command.
 
-### The Technical Answer
+```bash
+./tui-cam --serve --mock --preset thermal
+```
 
-tui-cam renders to your terminal (stdout), not to a video device. To use it in Zoom/Teams/Meet, you'd need to:
+1. In [OBS Studio](https://obsproject.com/), add a **Browser** source and leave **Local file** unchecked.
+2. Set the URL to `http://127.0.0.1:8765/`, width to **1280** and height to **720**.
+3. Press **Space** in the terminal to freeze the frame. Resize the terminal or open and close Help with **H**. The OBS image should stay identical. Press **4** for Game Boy, then **Space** and **1** for moving Matrix text.
 
-1. **Capture your terminal** as a video source using screen capture tools
-2. **Create a virtual camera** that other apps can see
-3. **Route the terminal capture** to that virtual camera
+The browser gets a separate 128 × 36 cell render, center-cropped to 16:9. The gallery, prompts, recording timer and screen capture label stay in the terminal. The selected look continues streaming while you browse the gallery. There is no audio.
 
-### Practical Options
+The server starts only with `--serve` and binds to IPv4 loopback. Use the exact URL above. Other local users and programs can view the feed without a password, including when you use `--screen`. **Q** or **Ctrl+C** stops the server. If port 8765 is busy, free it before restarting.
 
-**On macOS:**
+### Local background removal
 
-- [OBS Studio](https://obsproject.com/) + [obs-mac-virtualcam](https://github.com/johnboiles/obs-mac-virtualcam) plugin
-  - Run tui-cam in a terminal window
-  - Use OBS to capture that specific window
-  - Enable Virtual Camera in OBS
-  - Select "OBS Virtual Camera" in Zoom/Teams
+Start with `--remove-background` or press **D** to toggle it during a session. The first use compiles a small helper with the Xcode Command Line Tools on macOS 12 or later. Apple Vision processes frames locally. No model download or network service is needed.
 
-### Why This Is Hilarious
+```bash
+./tui-cam --serve --remove-background --preset thermal
+./tui-cam portrait.jpg --remove-background --preset blueprint --export cutout.png
+```
 
-Your video call participants will see:
+In OBS, put a **Color Source** or image **below** the Browser Source. The lower layer shows through around people. Use **Program** for the virtual camera to send the combined scene to Zoom. The Browser Source and PNGs retain transparency. The terminal, GIFs, photo strips and MP4s show removed areas in black. Text exports use spaces.
 
-- You, rendered in Unicode blocks
-- Delayed by ~100ms from the screen capture pipeline
-- Compressed twice (once by the terminal renderer, once by Zoom)
-- Probably triggering questions about your bandwidth
+Press **Space** to freeze the input, then **D** to compare the cutout with the full frame. The status bar shows **cutout** while removal is on. Switching presets keeps this setting. Toggling removal starts a fresh GIF history.
 
-Will your coworkers understand? No.
-Will they be impressed? Also no.
-Should you do it anyway? **Absolutely.**
+Vision checks for people in each frame. An empty scene should be transparent, so use a portrait instead of a mock pattern to see a subject. Fine hair, fast movement and partial views can produce uneven edges or missed detections. Check the preview before sharing and keep sensitive material out of view.
 
-### Performance Notes
+### OBS Virtual Camera in Zoom
 
-- Running tui-cam at higher FPS (e.g., `--fps 30`) helps with screen capture smoothness
-- Use `--effect edges` for that "security camera footage from 1987" aesthetic
-- The `--ramp blocks` option gives a nice chunky look that survives video compression better
-- Expect your CPU fan to spin up — you're rendering video, capturing it, then re-encoding it
+You can check the full path in Zoom Workplace’s local preview without joining a meeting. Start with the mock Thermal feed above so the test pattern is easy to identify.
 
-### Alternative: True Virtual Camera (Advanced)
+1. In OBS, make sure the Browser Source fills the scene. For a 720p test, set both the base canvas and output resolution to 1280 × 720 under **Settings → Video**.
+2. In **Controls**, open the gear beside **Start Virtual Camera**. Choose **Program** and make sure the test scene is on Program. In Studio Mode, transition it from Preview first. To keep the camera on just the browser feed when you switch scenes, choose **Source** and select the Browser Source instead. See the [OBS Virtual Camera guide](https://obsproject.com/kb/virtual-camera-guide).
+3. Click **Start Virtual Camera**. Check that the button changes to **Stop Virtual Camera**. You can leave recording and streaming off.
+4. Open Zoom Workplace → **Settings → Video & effects → Video**. The preview may activate your current camera. Note its name, then choose **OBS Virtual Camera** under **Camera**. Keep microphone selection separate. See [Zoom’s video test instructions](https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0061836).
+5. Check the **Zoom preview** against the table below. Zoom may mirror your self-view. Turn off **Mirror my video preview** for a direct comparison and restore it afterward if changed.
 
-For the truly dedicated, you could modify tui-cam to:
+| Action in tui-cam | Expected result in Zoom |
+| --- | --- |
+| Run the mock Thermal feed | The moving violet-to-yellow pattern fills the video area. |
+| Press **Space**, resize the terminal, then open and close Help with **H** | The paused image keeps its crop and proportions. No help text or status bar appears. |
+| Press **4** while paused | The same image turns Game Boy green without reselecting the camera. |
+| Press **Space**, then **1** | The image moves again with falling Matrix characters. |
 
-1. Render ASCII to an offscreen image buffer instead of terminal
-2. Write raw frames to a virtual video device
-3. Use libraries like `pam-diff` or `sharp` to generate image frames
+After testing, restore your previous camera in Zoom and close the preview. Click **Stop Virtual Camera** in OBS, then press **Q** in tui-cam. For a real webcam session, omit `--mock` and check the preview again before joining.
 
-This would skip the "capture terminal output" step but requires writing a virtual camera driver interface. At that point, you're basically building a new project. Which... actually sounds fun. Pull requests welcome! 🎥
+#### If OBS Virtual Camera is missing on macOS
+
+- **Blank scene in OBS** — Check that tui-cam is running with `--serve` and open `http://127.0.0.1:8765/` locally. Fix the Browser Source before testing Zoom.
+- **OBS cannot start the camera** — On macOS 15 or later, check **System Settings → General → Login Items & Extensions → Camera Extensions** for OBS, then restart OBS. See [OBS’s macOS troubleshooting guide](https://obsproject.com/kb/virtual-camera-troubleshooting).
+- **OBS reports “Could not find the virtual camera system process” after an update** — Run `systemextensionsctl list | grep -i obs`. If an older version is waiting to uninstall on reboot, save your work and restart the Mac before retrying. An enabled extension alone does not confirm that the camera is available.
+- **Zoom shows the OBS logo and a crossed-out camera** — Check the OBS Controls dock. If it says **Start Virtual Camera**, click it. The preview should switch to the scene without reselecting the device.
+- **OBS starts but Zoom cannot find the device** — Quit and reopen Zoom after starting the virtual camera. Check Zoom’s camera access in **System Settings → Privacy & Security → Camera**.
 
 ## Architecture
 
@@ -347,7 +356,8 @@ Luminance extraction (Float32Array)
   ↓
 Center crop → preset-specific sampling, characters and palettes
   ↓
-OpenTUI cell buffers → Terminal (ANSI escape sequences)
+├─ OpenTUI cell buffers → Terminal (ANSI escape sequences)
+  └─ Optional fixed grid → PNG over loopback WebSocket → OBS Browser Source
 ```
 
 ### GPU Pipeline Status
@@ -387,9 +397,14 @@ src/
 ```bash
 bun run test
 bun run test:smoke
+bun run test:serve  # Mock terminal and browser stream, requires port 8765
 ```
 
-The fast suite uses FFmpeg to test file playback and includes CLI startup failures using a missing executable and simulated FFmpeg errors. The separate smoke test runs an animated mock preview in a pseudo-terminal for 60 seconds, checks for updates every five seconds, then presses Q and verifies terminal restoration and a clean exit. Both run without webcam access.
+The fast suite uses FFmpeg to test file playback and includes CLI startup failures using a missing executable and simulated FFmpeg errors. The separate smoke test runs an animated mock preview in a pseudo-terminal for 60 seconds, checks for updates every five seconds, then presses Q and verifies terminal restoration and a clean exit. `bun run test:serve` checks the mock stream through the browser socket. These checks run without webcam access.
+
+For the optional macOS checks, run `bun run test:serve --vision` to check empty-scene transparency and exact restoration over the browser socket. Run `bun run test:person portrait.jpg` with a centered head-and-shoulders photo to check moving edges. It shifts the photo through 16 positions and checks soft edges, alignment, stale pixels and restoration of the original PNG at each position.
+
+Use the [Zoom preview checklist](#obs-virtual-camera-in-zoom) to test the OBS camera extension and meeting app separately.
 
 ## Troubleshooting
 

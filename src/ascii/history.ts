@@ -6,6 +6,8 @@ const windowMs = 5000;
 const budget = 16 * 1024 * 1024;
 
 function samePixels(a: StyledFrame, b: StyledFrame) {
+  if (a.matte && b.matte && (a.matte.stepX !== b.matte.stepX ||
+      !Buffer.from(a.matte.data.buffer).equals(Buffer.from(b.matte.data.buffer)))) return false;
   return Buffer.from(a.glyphs.buffer).equals(Buffer.from(b.glyphs.buffer)) &&
     Buffer.from(a.foreground.buffer).equals(Buffer.from(b.foreground.buffer)) &&
     Buffer.from(a.background.buffer).equals(Buffer.from(b.background.buffer));
@@ -23,14 +25,15 @@ export class FrameHistory {
   }
 
   add(cells: StyledFrame, now: number) {
-    const { cols, rows, glyphs, foreground, background } = cells;
+    const { cols, rows, glyphs, foreground, background, matte } = cells;
     const previous = this.frames.at(-1)?.cells;
-    if (previous && (previous.cols !== cols || previous.rows !== rows)) this.clear();
+    if (previous && (previous.cols !== cols || previous.rows !== rows ||
+        previous.matte?.data.length !== matte?.data.length)) this.clear();
     this.started ??= now;
 
     // Reserve the frame spanning the left edge of the window. Sample large
     // terminals less often so the history stays within the same byte budget.
-    const capacity = Math.floor(budget / (glyphs.byteLength * 3));
+    const capacity = Math.floor(budget / (glyphs.byteLength * 3 + (matte?.data.byteLength ?? 0)));
     if (capacity < 2) return;
     const interval = Math.max(80, windowMs / (capacity - 1));
     if (now - this.lastSample < interval) return;
@@ -39,7 +42,7 @@ export class FrameHistory {
     // Repeated frames (including pause) extend the previous frame's delay.
     if (this.frames.length && previous && samePixels(cells, previous)) return;
     this.frames.push({ at: now, cells: {
-      cols, rows, glyphs: glyphs.slice(), foreground: foreground.slice(), background: background.slice(),
+      cols, rows, matte, glyphs: glyphs.slice(), foreground: foreground.slice(), background: background.slice(),
     } });
   }
 

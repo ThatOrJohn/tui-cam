@@ -1,5 +1,6 @@
 import { chmodSync, linkSync, lstatSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
+import { startSegmentation } from "./pipeline/person.ts";
 import { rasterize } from "./ascii/png.ts";
 import { getRamp } from "./ascii/ramps.ts";
 import { CellRenderer } from "./ascii/render.ts";
@@ -26,6 +27,7 @@ export async function exportFile(config: AppConfig) {
   const style = { ...config, ramp: getRamp(config.ramp) };
   const temp = mkdtempSync(join(dirname(path), ".tui-cam-"));
   const file = join(temp, "output" + extension);
+  let segmentation: ReturnType<typeof startSegmentation> | undefined;
   let pipeline: ShaderPipeline | undefined;
   let output: ReturnType<typeof encoder> | undefined;
   let diagnostic: Promise<string> | undefined;
@@ -45,6 +47,10 @@ export async function exportFile(config: AppConfig) {
       if (interrupted) throw new Error("Export interrupted");
       pipeline ??= await createShaderPipeline(frame.width, frame.height, false);
       size ??= fit(frame.width, frame.height);
+      if (config.removeBackground) {
+        segmentation ??= startSegmentation(frame.width, frame.height);
+        frame.mask = await segmentation.segment(frame);
+      }
       const processed = pipeline.processFrame(frame, config.effect, config.mirror);
       const cells = renderer.render(processed, style, size.cols, size.rows, frame.timestamp);
       if (snapshot) {
@@ -53,7 +59,7 @@ export async function exportFile(config: AppConfig) {
         continue;
       }
 
-      const canvas = rasterize(cells, extension === ".gif" ? { width: 960, height: 1080, scale: .5 } : undefined);
+      const canvas = rasterize(cells, extension === ".gif" ? { width: 960, height: 1080, scale: .5 } : undefined, "black");
       if (!output) {
         output = encoder(file, config.fps, canvas);
         diagnostic = output.stderr.text();
@@ -80,6 +86,7 @@ export async function exportFile(config: AppConfig) {
   } finally {
     process.off("SIGINT", cancel);
     process.off("SIGTERM", cancel);
+    segmentation?.stop();
     pipeline?.destroy();
     rmSync(temp, { recursive: true, force: true });
   }

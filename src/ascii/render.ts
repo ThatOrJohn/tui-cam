@@ -56,7 +56,21 @@ export interface Style {
   supersample: boolean;
 }
 
+// Keep the soft mask at Vision resolution for PNGs. Terminal cells and text
+// sample the same crop at cell centers because they can't show partial alpha.
+export type Matte = {
+  data: Uint8Array; width: number; height: number;
+  left: number; top: number; stepX: number; stepY: number;
+};
+
+export function visible(mask: Matte, x: number, y: number) {
+  const col = Math.floor(mask.left + (x + .5) * mask.stepX);
+  const row = Math.floor(mask.top + (y + .5) * mask.stepY);
+  return mask.data[row * mask.width + col]! >= 128;
+}
+
 export class StyledFrame {
+  matte?: Matte;
   readonly glyphs: Uint32Array;
   readonly foreground: Uint32Array;
   readonly background: Uint32Array;
@@ -76,6 +90,12 @@ export function drawCells(buffer: OptimizedBuffer, cells: StyledFrame, left: num
     const start = (top + y) * buffer.width + left;
     for (let x = 0; x < cols; x++) {
       const i = y * cols + x;
+      if (cells.matte && !visible(cells.matte, x, y)) {
+        char[start + x] = 32;
+        paint(fg, (start + x) * 4, 0);
+        paint(bg, (start + x) * 4, 0);
+        continue;
+      }
       char[start + x] = glyphs[i]!;
       paint(fg, (start + x) * 4, foreground[i]!);
       paint(bg, (start + x) * 4, background[i]!);
@@ -114,6 +134,18 @@ export class CellRenderer {
     const tone = (v: number) => Math.min(1, Math.max(0, v * gain + bias));
     const dim = brightness !== 100 && hasBackground(preset);
     const area = crop(width, height, cols, rows);
+    const mask = frame.mask;
+    this.cells.matte = undefined;
+    if (mask) {
+      const sx = mask.width / width, sy = mask.height / height;
+      this.cells.matte = {
+        ...mask,
+        left: (frame.mirrored ? width - area.left : area.left) * sx,
+        top: area.top * sy,
+        stepX: area.step * sx * (frame.mirrored ? -1 : 1),
+        stepY: area.step * 2 * sy,
+      };
+    }
     const pixel = (x: number, y: number) =>
       Math.min(height - 1, Math.floor(area.top + y * area.step * 2)) * width +
       Math.min(width - 1, Math.floor(area.left + x * area.step));

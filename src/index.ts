@@ -1,5 +1,7 @@
+import { startBrowserSource } from "./browser-source.ts";
 import { VideoRecording } from "./ascii/video.ts";
 import { saveGif } from "./ascii/gif.ts";
+import { startSegmentation } from "./pipeline/person.ts";
 import { Exposure } from "./pipeline/exposure.ts";
 import { LABELS } from "./ascii/presets.ts";
 import type { Frame } from "./camera/types.ts";
@@ -8,7 +10,7 @@ import { MockCamera, getNextPattern, type PatternName } from "./camera/mock-came
 import { FileSource } from "./camera/file-source.ts";
 import { requireScreenAccess } from "./camera/avfoundation.ts";
 import { FfmpegCamera } from "./camera/ffmpeg-camera.ts";
-import { createShaderPipeline, type ShaderPipeline } from "./pipeline/shader-pipeline.ts";
+import { createShaderPipeline, type ProcessedFrame, type ShaderPipeline } from "./pipeline/shader-pipeline.ts";
 import { getNextEffect, type EffectName } from "./pipeline/effects.ts";
 import { getRamp, getNextRamp } from "./ascii/ramps.ts";
 import { exportFile } from "./export.ts";
@@ -33,6 +35,8 @@ const config = await (async () => {
 const { TuiCamApp } = await import("./app/app.ts");
 
 // State
+let removeBackground = config.removeBackground;
+let segmentation: ReturnType<typeof startSegmentation> | undefined;
 let paused = false;
 let replaying = false;
 
@@ -102,6 +106,10 @@ function handleAction(action: Action): void {
     case "save-gif":
       void exportGif();
       break;
+    case "toggle-background":
+      removeBackground = !removeBackground;
+      view.notify(removeBackground ? "Removing background..." : "Full frame restored");
+      break;
     case "toggle-pause":
       if (replaying) break;
       if (camera instanceof FileSource && camera.ended && !camera.still) {
@@ -146,14 +154,17 @@ const app = new TuiCamApp({
 });
 
 let pipeline: ShaderPipeline;
+let browser: ReturnType<typeof startBrowserSource> | undefined;
 
 async function main() {
   if (config.screen) await requireScreenAccess();
+  if (config.serve) browser = startBrowserSource();
   // Initialize app (creates renderer)
   await app.initialize();
 
   const view = app.viewport;
   view.applyLook(config);
+  if (browser) view.notify(`OBS Browser Source: ${browser.url} (1280x720)`);
   app.statusBar.visible = !config.fullscreen;
 
   // Keep source pixels independent of terminal size for resize and 2x4 Braille.
@@ -161,6 +172,7 @@ async function main() {
   let outHeight = config.height ?? 360;
   const exposure = new Exposure();
   let input: Frame | undefined;
+  let processed: ProcessedFrame | undefined;
   let previousEffect: EffectName | undefined;
   let previousMirror = view.mirror;
   let elapsed = 0;
@@ -264,13 +276,33 @@ async function main() {
           app.viewport.setTime(elapsed);
         }
       }
-      if (!input || (!fresh && currentEffect === previousEffect && previousMirror === mirror)) {
+      const maskChanged = !!input?.mask !== removeBackground;
+      if (input && (fresh || maskChanged)) {
+        if (removeBackground) {
+          segmentation ??= startSegmentation(input.width, input.height);
+          const mask = await segmentation.segment(input);
+          if (closing) return;
+          input = { ...input, mask: removeBackground ? mask : undefined };
+        } else if (input.mask) {
+          input = { ...input, mask: undefined };
+        }
+      }
+      if (removeBackground) status.preset += " · cutout";
+      const changed = fresh || maskChanged || currentEffect !== previousEffect || previousMirror !== mirror;
+      if (input && changed) {
+        previousEffect = currentEffect;
+        previousMirror = mirror;
+        processed = pipeline.processFrame(input, currentEffect, mirror);
+        app.updateFrame(processed, elapsed, input);
+      }
+      // Presets and adjustments can change even when the input is paused.
+      if (browser && processed) {
+        void browser.publish(processed, view, elapsed).catch(error => cleanup(String(error)));
+      }
+      if (!input || !changed) {
         app.updateStatus(status);
         return;
       }
-      previousEffect = currentEffect;
-      previousMirror = mirror;
-      app.updateFrame(pipeline.processFrame(input, currentEffect, mirror), elapsed, input);
 
       // Track FPS
       frameCount++;
@@ -296,6 +328,8 @@ async function main() {
 
       if (config.mock) status.source = `mock:${(camera as MockCamera).pattern}`;
       app.updateStatus(status);
+    } catch (error) {
+      setImmediate(() => cleanup(String(error)));
     } finally {
       processing = false;
     }
@@ -308,7 +342,9 @@ async function main() {
 async function cleanup(error?: string) {
   if (closing) return;
   closing = true;
+  browser?.stop();
   recording?.stop();
+  segmentation?.stop();
   camera?.stop();
   if (pipeline) pipeline.destroy();
   app.renderer?.destroy();
