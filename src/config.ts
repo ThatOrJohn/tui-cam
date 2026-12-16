@@ -1,14 +1,17 @@
+import { loadPreset, type Look } from "./preset-file.ts";
+import { defaults } from "./ascii/adjustments.ts";
+import { palettes } from "./ascii/palette.ts";
+import { getEffectNames, type EffectName } from "./pipeline/effects.ts";
 import { extname } from "node:path";
 import { parseArgs } from "node:util";
 import { PRESETS, type Preset } from "./ascii/presets.ts";
 import { getRampNames } from "./ascii/ramps.ts";
 import type { RampName } from "./ascii/ramps.ts";
 
-export interface AppConfig {
+export interface AppConfig extends Look {
   input?: string;
   exportPath?: string;
   size?: { cols: number; rows: number };
-  preset: Preset;
   fullscreen: boolean;
   gifSeconds?: number;
   autoExposure: boolean;
@@ -19,11 +22,7 @@ export interface AppConfig {
   cameraFps: number;
   width?: number;
   height?: number;
-  effect: string;
   gpu: boolean;
-  mirror: boolean;
-  color: boolean;
-  ramp: RampName;
   cameraIndex: string;
   debug: boolean;
 }
@@ -35,7 +34,7 @@ export function parseConfig(args = Bun.argv.slice(2)): AppConfig {
     options: {
       export: { type: "string" }, size: { type: "string" },
       gif: { type: "string" }, "camera-fps": { type: "string" }, resolution: { type: "string" },
-      preset: { type: "string" }, ramp: { type: "string" }, camera: { type: "string" },
+      "preset-file": { type: "string" }, preset: { type: "string" }, ramp: { type: "string" }, camera: { type: "string" },
       fps: { type: "string" }, pattern: { type: "string" }, effect: { type: "string" },
       fullscreen: { type: "boolean" }, "no-auto-exposure": { type: "boolean" },
       screen: { type: "boolean" }, mock: { type: "boolean" }, gpu: { type: "boolean" }, "no-gpu": { type: "boolean" },
@@ -91,11 +90,14 @@ export function parseConfig(args = Bun.argv.slice(2)): AppConfig {
   if (resolution !== undefined && (!resolution?.match(/^\d+x\d+$/) || !width || !height || width * height > 8294400)) {
     throw new Error("Expected --resolution WxH (up to 8 megapixels)");
   }
-  const preset = (values.preset ?? "classic") as Preset;
+  const saved = values["preset-file"] === undefined ? undefined : loadPreset(values["preset-file"]);
+  const effect = (values.effect ?? saved?.effect ?? "none") as EffectName;
+  if (!getEffectNames().includes(effect)) throw new Error("Unknown effect");
+  const preset = (values.preset ?? saved?.preset ?? "classic") as Preset;
   if (preset !== "classic" && !PRESETS.some(name => name === preset)) {
     throw new Error(`Expected --preset classic, ${PRESETS.join(", ")}`);
   }
-  const ramp = (values.ramp || "standard") as RampName;
+  const ramp = (values.ramp ?? saved?.ramp ?? "standard") as RampName;
   if (!getRampNames().includes(ramp)) throw new Error("Unknown character ramp");
 
   return {
@@ -109,11 +111,14 @@ export function parseConfig(args = Bun.argv.slice(2)): AppConfig {
     fps,
     width,
     height,
-    effect: values.effect || "none",
+    effect,
+    palette: saved?.preset === preset ? saved.palette : palettes[preset],
+    adjustments: saved?.adjustments ?? { ...defaults },
+    supersample: saved?.supersample ?? false,
     // The experimental WebGPU probe can crash on macOS. Frames use CPU either way.
     gpu: !!values.gpu && !values["no-gpu"],
-    mirror: !!values.mirror,
-    color: !!values.color,
+    mirror: values.mirror ?? saved?.mirror ?? false,
+    color: values.color ?? saved?.color ?? false,
     cameraIndex: values.camera ?? "default",
     debug: !!values.debug,
   };

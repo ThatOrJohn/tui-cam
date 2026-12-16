@@ -109,3 +109,78 @@ test("the preview uses both packed colors from the exported half-block grid", ()
     expect(buffer.buffers.bg.slice(16, 20)).toEqual(new Float32Array([155 / 255, 188 / 255, 15 / 255, 1]));
   } finally { buffer.destroy(); }
 });
+
+test("editor adjusts a frozen preview without adding controls to captures", async () => {
+  const t = await createTestRenderer({ width: 80, height: 20 });
+  const actions: string[] = [];
+  const app = new TuiCamApp({ targetFps: 24, onAction: action => actions.push(action) });
+  try {
+    await app.initialize(t.renderer);
+    app.updateFrame({ width: 1, height: 1, luminance: new Float32Array([.22]) }, 0);
+    app.setRamp(" .#");
+    const { pressKey, pressArrow } = t.mockInput;
+    await t.renderOnce();
+    expect(app.viewport.snapshot!.glyphs[0]).toBe(32);
+    pressKey("a");
+    pressArrow("right");
+    pressKey("m");
+    app.updateStatus({ mirror: true });
+    await t.renderOnce();
+    const panel = t.captureCharFrame();
+    expect(panel).toContain("0.25 EV");
+    expect(panel).toMatch(/Mirror +On/);
+    expect(panel).not.toContain("Background");
+    expect(actions).toEqual(["toggle-mirror"]);
+    const cells = app.viewport.snapshot!;
+    expect(cells.cols).toBe(80);
+    expect(cells.glyphs.every(glyph => glyph === 46)).toBe(true);
+    pressArrow("down");
+    pressArrow("right");
+    await t.renderOnce();
+    expect(cells.glyphs[0]).toBe(32);
+    pressKey("x");
+    pressArrow("down");
+    for (let i = 0; i < 30; i++) pressArrow("left");
+    await t.renderOnce();
+    expect(app.viewport.adjustments.density).toBe(25);
+    pressKey("9");
+    pressArrow("up");
+    pressArrow("up");
+    pressArrow("up");
+    pressArrow("left");
+    await t.renderOnce();
+    expect(t.captureCharFrame()).toContain("Background");
+    expect(cells.background[0]).toBe(0x070b17);
+    pressKey("x");
+    pressKey("ESCAPE");
+    await Bun.sleep(80); // OpenTUI waits for a possible escape sequence.
+    await t.renderOnce();
+    expect(t.captureCharFrame()).not.toContain("Exposure");
+    expect(cells.background[0]).toBe(0x080d1a);
+    expect(app.viewport.adjustments.density).toBe(100);
+    pressKey("a");
+    t.resize(20, 5);
+    await t.renderOnce();
+    expect(t.captureCharFrame()).toContain("Background");
+    pressKey("TAB");
+    await t.renderOnce();
+    expect(app.viewport.editor.visible).toBe(false);
+  } finally { app.destroy(); }
+});
+
+test("density thins the grid and zero motion holds animation while input changes", () => {
+  const renderer = new CellRenderer();
+  const frame = { width: 1, height: 1, luminance: new Float32Array([1]) };
+  const adjustments = { exposure: 0, contrast: 100, density: 50, motion: 0, background: 100 };
+  const hacker = { ...style, preset: "hacker", adjustments } as const;
+  const grid = renderer.render(frame, { ...style, adjustments }, 100, 4, 0);
+  expect(grid.glyphs.filter(g => g === 35).length).toBe(200);
+  adjustments.density = 100;
+  const initial = renderer.render(frame, hacker, 20, 1, 0).glyphs.slice();
+  frame.luminance[0] = 0;
+  const frozen = renderer.render(frame, hacker, 20, 1, 900);
+  expect(frozen.glyphs).toEqual(initial);
+  expect(frozen.foreground[0]).toBe(0);
+  adjustments.motion = 100;
+  expect(renderer.render(frame, hacker, 20, 1, 990).glyphs).not.toEqual(initial);
+});

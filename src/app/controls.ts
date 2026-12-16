@@ -1,6 +1,9 @@
 import { shortcuts, type Preset } from "../ascii/presets.ts";
 
 export type Action =
+  | "save-preset"
+  | "load-preset"
+  | "toggle-editor"
   | "toggle-fullscreen"
   | "toggle-gallery"
   | `preset-${Preset}`
@@ -26,6 +29,9 @@ export interface KeyBinding {
 }
 
 export const KEY_BINDINGS: KeyBinding[] = [
+  { key: "a", action: "toggle-editor", label: "Edit (arrows, X reset)" },
+  { key: "k", action: "save-preset", label: "Save named preset" },
+  { key: "l", action: "load-preset", label: "Load preset file" },
   { key: "f", action: "toggle-fullscreen", label: "Toggle fullscreen" },
   { key: "tab", action: "toggle-gallery", label: "Live preset gallery" },
   { key: "c", action: "preset-classic", label: "Classic view" },

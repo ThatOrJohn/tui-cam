@@ -19,7 +19,7 @@ export interface ShaderPipeline {
 
 // --- CPU Fallback Pipeline ---
 
-class CpuShaderPipeline implements ShaderPipeline {
+export class CpuShaderPipeline implements ShaderPipeline {
   private outWidth: number;
   private outHeight: number;
   readonly isGpu = false;

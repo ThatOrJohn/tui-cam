@@ -1,3 +1,10 @@
+import { SavedGallery } from "./saved-gallery.ts";
+import type { Frame } from "../camera/types.ts";
+import type { Look } from "../preset-file.ts";
+import { palettes } from "../ascii/palette.ts";
+import { getRamp, type RampName } from "../ascii/ramps.ts";
+import type { EffectName } from "../pipeline/effects.ts";
+import { Editor } from "./editor.ts";
 import { PhotoBooth } from "../ascii/booth.ts";
 import { FrameHistory } from "../ascii/history.ts";
 import { Renderable, RGBA, type OptimizedBuffer, type RenderContext, type RenderableOptions } from "@opentui/core";
@@ -12,6 +19,8 @@ const dark = RGBA.fromHex("#17172b");
 
 export class AsciiViewport extends Renderable {
   private currentFrame?: ProcessedFrame;
+  readonly editor = new Editor();
+  readonly adjustments = this.editor.values;
   readonly history = new FrameHistory();
   private main = new CellRenderer();
   private previews = shortcuts.map(() => new CellRenderer());
@@ -68,11 +77,73 @@ export class AsciiViewport extends Renderable {
     this.requestRender();
   }
 
+  preset: Preset = "classic";
+  private source?: Frame;
+  private saved?: SavedGallery;
+
+  get gallery() {
+    return this.saved !== undefined;
+  }
+
+  set gallery(open: boolean) {
+    if (open === this.gallery) return;
+    this.noticeUntil = 0;
+    this.saved = open ? new SavedGallery() : undefined;
+    this.requestRender();
+  }
+
+  handleGalleryKey(key: string) {
+    const saved = this.saved;
+    if (!saved) return false;
+    if (key === "escape") {
+      this.gallery = false;
+    } else if (!saved.selected || this.width < 15 || this.height < 5) {
+      return false;
+    } else if (key === "return") {
+      this.applyLook(saved.selected);
+      this.notify(`Loaded ${saved.selected.name}`);
+    } else if (["up", "down", "left", "right"].includes(key)) {
+      saved.move(key === "up" || key === "left" ? -1 : 1);
+      this.requestRender();
+    } else {
+      return false;
+    }
+    return true;
+  }
+
   color: boolean;
   supersample = false;
-  ramp = " .:-=+*#%@";
-  preset: Preset = "classic";
-  gallery = false;
+  effect: EffectName = "none";
+  mirror = false;
+  rampName: RampName = "standard";
+  ramp = getRamp(this.rampName);
+  palette = palettes.classic;
+  prompt = "";
+
+  selectPreset(preset: Preset) {
+    this.preset = preset;
+    this.palette = palettes[preset];
+    this.gallery = false;
+  }
+
+  captureLook(): Look {
+    const { preset, effect, mirror, color, supersample, palette, rampName, adjustments } = this;
+    return { preset, effect, mirror, color, supersample, palette, ramp: rampName, adjustments: { ...adjustments } };
+  }
+
+  applyLook(look: Look) {
+    this.selectPreset(look.preset);
+    this.palette = look.palette;
+    this.effect = look.effect;
+    this.mirror = this.editor.mirror = look.mirror;
+    this.color = look.color;
+    this.supersample = look.supersample;
+    this.rampName = look.ramp;
+    this.ramp = getRamp(look.ramp);
+    Object.assign(this.adjustments, look.adjustments);
+    this.main = new CellRenderer();
+    this.requestRender();
+  }
 
   constructor(ctx: RenderContext, options: RenderableOptions & { color?: boolean }) {
     super(ctx, { ...options, live: true });
@@ -83,7 +154,8 @@ export class AsciiViewport extends Renderable {
     this.time = time;
   }
 
-  updateFrame(frame: ProcessedFrame, time: number): void {
+  updateFrame(frame: ProcessedFrame, time: number, source?: Frame): void {
+    this.source = source;
     this.currentFrame = frame;
     this.time = time;
   }
@@ -98,7 +170,10 @@ export class AsciiViewport extends Renderable {
     } else {
       this.history.clear();
     }
-    if (performance.now() < this.noticeUntil && this.height > 0) {
+    if (!this.gallery) this.editor.draw(buffer, this.x, this.y, this.width, this.height, this.preset);
+    if (this.prompt && this.height > 0 && this.width > 0) {
+      buffer.drawText(this.prompt.slice(-this.width).padEnd(this.width), this.x, this.y + this.height - 1, dark, accent);
+    } else if (performance.now() < this.noticeUntil && this.height > 0) {
       buffer.drawText(this.notice.slice(0, this.width), this.x, this.y + this.height - 1, accent, dark);
     }
     // Draw after the preview, so the source remains visible in fullscreen
@@ -120,16 +195,21 @@ export class AsciiViewport extends Renderable {
     const frame = this.currentFrame;
     if (!frame) return;
     const w = Math.min(this.width, buffer.width - this.x);
-    const h = Math.min(this.height, buffer.height - this.y);
-    if (!this.gallery) {
+    let h = Math.min(this.height, buffer.height - this.y);
+    if (!this.saved) {
       this.displayed = this.main.draw(buffer, frame, this, this.x, this.y, w, h, this.time);
       return;
     }
     const across = w < 65 && h >= 15 ? 2 : 5;
     const down = shortcuts.length / across;
-    if (w < across * 3 || h < down * 2) {
+    if (w < across * 3 || h < down * 2 || (this.saved.selected && (w < 15 || h < 5))) {
       buffer.drawText("Enlarge terminal".slice(0, w), this.x, this.y, white, dark);
       return;
+    }
+    const savedHeight = this.saved.height(h - down * 2);
+    h -= savedHeight;
+    if (savedHeight) {
+      this.saved.draw(buffer, this.x, this.y + h, w, savedHeight, this.time, frame, this.source);
     }
     shortcuts.forEach(({ key, preset }, i) => {
       const col = i % across;
@@ -139,7 +219,7 @@ export class AsciiViewport extends Renderable {
       const width = Math.floor((col + 1) * w / across) - x;
       const height = Math.floor((row + 1) * h / down) - y - 1;
       this.previews[i]!.draw(buffer, frame, {
-        preset, ramp: this.ramp, color: false, supersample: this.supersample,
+        preset, adjustments: this.adjustments, ramp: this.ramp, color: false, supersample: this.supersample,
       }, this.x + x, this.y + y, width, height, this.time);
       const label = ` ${key} ${LABELS[preset]}`.padEnd(width).slice(0, width);
       buffer.drawText(label, this.x + x, this.y + y + height,

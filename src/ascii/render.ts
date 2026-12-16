@@ -1,9 +1,8 @@
+import { palettes } from "./palette.ts";
 import type { OptimizedBuffer } from "@opentui/core";
 import type { ProcessedFrame } from "../pipeline/shader-pipeline.ts";
 import type { Preset } from "./presets.ts";
 
-const greens = [0x0f380f, 0x306230, 0x8bac0f, 0x9bbc0f];
-const heat = [0x08062b, 0x311289, 0x92278f, 0xed3556, 0xff922c, 0xffe55e, 0xfffedd];
 const code = "const frame = await camera.read(); if (frame) { render(frame.data); } return pixels.map(x => x * gain); ";
 const rain = "01:<>/{}+*XYZ789ABCDEF";
 export const brailleBits = [1, 8, 2, 16, 4, 32, 64, 128];
@@ -17,7 +16,7 @@ function tint(color: number, strength: number) {
   return rgb((color >> 16) * strength, ((color >> 8) & 255) * strength, (color & 255) * strength);
 }
 
-function thermal(l: number) {
+function thermal(l: number, heat: readonly number[]) {
   const t = l * (heat.length - 1);
   const i = Math.min(heat.length - 2, Math.floor(t));
   return tint(heat[i]!, 1 - (t - i)) + tint(heat[i + 1]!, t - i);
@@ -36,7 +35,21 @@ export function crop(width: number, height: number, cols: number, rows: number) 
   return { step, left: (width - cols * step) / 2, top: (height - rows * 2 * step) / 2 };
 }
 
+export interface Adjustments {
+  exposure: number;
+  contrast: number;
+  density: number;
+  motion: number;
+  background: number;
+}
+
+export function hasBackground(preset: Preset) {
+  return !["classic", "thermal", "gameboy", "crt"].includes(preset);
+}
+
 export interface Style {
+  adjustments?: Adjustments;
+  palette?: readonly number[];
   preset: Preset;
   ramp: string;
   color: boolean;
@@ -76,6 +89,7 @@ export class CellRenderer {
   private trails = new Float32Array(0);
   private previous = "";
   private lastTime = 0;
+  private animationTime = 0;
 
   draw(buffer: OptimizedBuffer, frame: ProcessedFrame, style: Style,
        left: number, top: number, cols: number, rows: number, time: number) {
@@ -91,26 +105,35 @@ export class CellRenderer {
       this.cells = new StyledFrame(cols, rows);
     }
     const { preset, ramp, color, supersample } = style;
+    const colors = style.palette ?? palettes[preset];
+    const halfBlock = (value: number) => preset === "thermal" ? thermal(value, colors) : colors[Math.round(value * 3)]!;
     const { luminance, width, height, color: rgba } = frame;
+    const { exposure = 0, contrast = 100, density = 100, motion = 100, background: brightness = 100 } = style.adjustments ?? {};
+    const gain = 2 ** exposure * contrast / 100;
+    const bias = .5 - contrast / 200;
+    const tone = (v: number) => Math.min(1, Math.max(0, v * gain + bias));
+    const dim = brightness !== 100 && hasBackground(preset);
     const area = crop(width, height, cols, rows);
     const pixel = (x: number, y: number) =>
       Math.min(height - 1, Math.floor(area.top + y * area.step * 2)) * width +
       Math.min(width - 1, Math.floor(area.left + x * area.step));
-    const key = `${preset}/${cols}/${rows}`;
-    if (key !== this.previous) {
+    const key = `${preset}/${cols}/${rows}/${exposure}/${contrast}`;
+    if (key !== this.previous || time < this.lastTime) {
       this.light = new Float32Array(cols * rows);
       this.trails = new Float32Array(cols * rows);
       this.previous = key;
     }
     const { light, trails } = this;
-    const decay = Math.exp((this.lastTime - time) / (preset === "ghost" ? 520 : 115));
+    const delta = Math.max(0, time - this.lastTime) * motion / 100;
+    const decay = motion === 0 ? 0 : Math.exp(-delta / (preset === "ghost" ? 520 : 115));
+    this.animationTime = time < this.lastTime ? time * motion / 100 : this.animationTime + delta;
     this.lastTime = time;
-    const tick = Math.floor(time / 90);
+    const tick = Math.floor(this.animationTime / 90);
     const { glyphs, foreground, background } = this.cells;
     const sample = (x: number, y: number, dx: number, dy: number) => {
-      if (!supersample) return luminance[pixel(x, y)]!;
-      return (luminance[pixel(x - dx, y - dy)]! + luminance[pixel(x + dx, y - dy)]! +
-              luminance[pixel(x - dx, y + dy)]! + luminance[pixel(x + dx, y + dy)]!) / 4;
+      if (!supersample) return tone(luminance[pixel(x, y)]!);
+      return tone((luminance[pixel(x - dx, y - dy)]! + luminance[pixel(x + dx, y - dy)]! +
+              luminance[pixel(x - dx, y + dy)]! + luminance[pixel(x + dx, y + dy)]!) / 4);
     };
     // Multi-pixel glyphs sample their own subcells directly.
     if (preset !== "braille" && preset !== "thermal" && preset !== "gameboy") {
@@ -131,27 +154,28 @@ export class CellRenderer {
         let paper = 0;
         switch (preset) {
           case "classic":
+            ink = colors[0]!;
+            paper = colors[1]!;
             if (color && rgba) {
               const p = pixel(x + .5, y + .5) * 4;
-              ink = rgb(rgba[p]!, rgba[p + 1]!, rgba[p + 2]!);
+              ink = rgb(tone(rgba[p]! / 255) * 255, tone(rgba[p + 1]! / 255) * 255, tone(rgba[p + 2]! / 255) * 255);
             }
             break;
           case "matrix": {
             const period = rows + 12;
-            const head = (x * x * 31 + Math.floor(time * (8 + x % 9) / 1000)) % period;
+            const head = (x * x * 31 + Math.floor(this.animationTime * (8 + x % 9) / 1000)) % period;
             const distance = (head - y + period) % period;
             const glow = Math.max(0, 1 - distance / 12);
             glyph = rain.charCodeAt((x * 17 + y * 37 + Math.floor((tick + x) / 3)) % rain.length);
-            ink = tint(distance === 0 ? 0xcaffdc : 0x27ff76, Math.min(1, l * .82 + glow * (.15 + .45 * l)));
-            paper = tint(0x006629, l * l);
+            ink = tint(distance === 0 ? colors[0]! : colors[1]!, Math.min(1, l * .82 + glow * (.15 + .45 * l)));
+            paper = tint(colors[2]!, l * l);
             break;
           }
           case "thermal":
           case "gameboy": {
-            const palette = preset === "thermal" ? thermal : gameBoy;
             glyph = 0x2580;
-            ink = palette(sample(x + .5, y + .25, .25, .125));
-            paper = palette(sample(x + .5, y + .75, .25, .125));
+            ink = halfBlock(sample(x + .5, y + .25, .25, .125));
+            paper = halfBlock(sample(x + .5, y + .75, .25, .125));
             break;
           }
           case "blueprint":
@@ -160,13 +184,13 @@ export class CellRenderer {
             const dy = light[y + 1 < rows ? i + cols : i]! - light[y ? i - cols : i]!;
             const edge = Math.min(1, Math.hypot(dx, dy) * 2.8);
             if (preset === "blueprint") {
-              paper = x % 10 && y % 5 ? 0x041530 : 0x0b2846;
-              ink = tint(0x80faff, Math.min(1, .18 + edge));
+              paper = x % 10 && y % 5 ? colors[0]! : colors[1]!;
+              ink = tint(colors[2]!, Math.min(1, .18 + edge));
               glyph = edge < .12 ? (l > .2 && (x + y) % 3 === 0 ? 46 : 32) : Math.abs(dx) > Math.abs(dy) * 2 ? 124 :
                 Math.abs(dy) > Math.abs(dx) * 2 ? 45 : dx * dy > 0 ? 47 : 92;
             } else {
-              paper = l < .28 ? 0x302449 : l < .52 ? 0xea525b : l < .76 ? 0xffc747 : 0xfff1d2;
-              ink = 0x170e29;
+              paper = l < .28 ? colors[0]! : l < .52 ? colors[1]! : l < .76 ? colors[2]! : colors[3]!;
+              ink = colors[4]!;
               glyph = edge > .78 ? 0x2588 : (x + y) % 2 ? 32 : l < .6 ? 0x2022 : 46;
             }
             break;
@@ -177,12 +201,12 @@ export class CellRenderer {
             trails[i] = Math.max(l, echo);
             if (preset === "ghost") {
               glyph = ramp.charCodeAt(Math.round(trails[i]! * (ramp.length - 1)));
-              ink = echo > l + .04 ? 0x8e89ff : 0xcafffa;
-              paper = tint(0x42278e, Math.max(0, echo - l));
+              ink = echo > l + .04 ? colors[0]! : colors[1]!;
+              paper = tint(colors[2]!, Math.max(0, echo - l));
             } else {
               glyph = 0x2580;
-              ink = tint(0xffbd51, trails[i]!);
-              paper = tint(0xa34c09, trails[i]!);
+              ink = tint(colors[0]!, trails[i]!);
+              paper = tint(colors[1]!, trails[i]!);
             }
             break;
           }
@@ -197,8 +221,8 @@ export class CellRenderer {
           }
           case "hacker":
             glyph = code.charCodeAt((x + y * 29 + tick * (1 + y % 2)) % code.length);
-            ink = tint(y % 3 ? 0x65e7ff : 0xff87cc, l);
-            paper = tint(0x23456a, l * l);
+            ink = tint(y % 3 ? colors[0]! : colors[1]!, l);
+            paper = tint(colors[2]!, l * l);
             break;
           case "braille":
             glyph = 0x2800;
@@ -206,19 +230,20 @@ export class CellRenderer {
               const dot = sample(x + (j % 2 + .5) / 2, y + ((j >> 1) + .5) / 4, .125, .0625);
               if (dot * 8 > dither[j]! + .5) glyph |= brailleBits[j]!;
             }
-            ink = 0xe0eeff;
-            paper = 0x080d1a;
+            ink = colors[0]!;
+            paper = colors[1]!;
             break;
+        }
+        // Thin the character grid deterministically without resizing captures.
+        if (density < 100 && (x * 47 + y * 23 + (y % 2) * 27) % 100 >= density) {
+          glyph = 32;
+          paper = 0;
         }
         glyphs[i] = glyph;
         foreground[i] = ink;
-        background[i] = paper;
+        background[i] = dim ? tint(paper, brightness / 100) : paper;
       }
     }
     return this.cells;
   }
-}
-
-function gameBoy(l: number) {
-  return greens[Math.round(l * 3)]!;
 }

@@ -111,6 +111,10 @@ bun run start:mock
 
 Try the gallery with a moving test pattern. Press **Tab** to compare all ten styles, then press a number to select one. **C** returns to Classic. **F** toggles the status bar so the image can fill the terminal.
 
+If the current directory contains [saved presets](#save-and-share-presets), **Tab** also shows a list below the ten built-ins. Use the **arrow keys** to browse and **Enter** to apply the highlighted preset. The preview uses its saved effect, mirror, palette, ramp and edits. **Tab** or **Esc** closes the gallery without applying the selection. **1–9** and **0** always select the original built-ins.
+
+The gallery scans regular `*.tui-cam.json` files each time it opens and reports how many it skipped. Reopen it to refresh the list after adding or editing files. Use **L** for a JSON file elsewhere.
+
 ```bash
 bun run start --mock --pattern sinewave --preset thermal --no-gpu
 bun run start --preset matrix --fullscreen
@@ -137,6 +141,7 @@ The renderer assumes cells twice as tall as they are wide. It fills the availabl
 
 | Flag                 | Description                                                                      | Default       |
 | -------------------- | -------------------------------------------------------------------------------- | ------------- |
+| `--preset-file <path>` | Load a saved JSON preset for preview or export | off |
 | `--preset <name>` | Start in a style from the table above or Classic | `classic` |
 | `--export <path>` | Convert a local file to TXT, PNG, GIF or MP4 and exit | off |
 | `--size <COLSxROWS>` | Set the character grid for `--export` | fit within 96×48 |
@@ -179,6 +184,10 @@ bun run start --camera 1
 | Key     | Action                    |
 | ------- | ------------------------- |
 | `Tab` | Toggle live gallery |
+| Arrow keys, `Enter` | Browse and apply saved presets in the gallery |
+| `A` | Toggle the live editing panel |
+| `K` | Save a named preset |
+| `L` | Load a preset by name or JSON path |
 | `1–9`, `0` | Select preset |
 | `C` | Return to Classic |
 | `F` | Toggle fullscreen |
@@ -196,6 +205,32 @@ bun run start --camera 1
 | `P`     | Cycle pattern (mock mode) |
 | `H`     | Toggle help overlay       |
 | `Q`     | Quit                      |
+
+### Live editing
+
+Press **A** to open the panel. Use **↑/↓** to select a setting and **←/→** to adjust it. **X** resets the sliders. **M** toggles mirror independently. Close with **A** or **Esc** to keep your changes for this session.
+
+- **Exposure** adjusts brightness by quarter stops from −3 to +3 EV after camera auto-exposure and effects. **Contrast** ranges from 0 to 200%.
+- **Density** keeps 25–100% of character positions, leaving gaps without changing the crop or capture size.
+- **Motion** changes animation speed in Matrix, Glitch and Hacker, and trail decay in Ghost and CRT. At 0%, animation freezes and trails turn off. The source keeps playing.
+- **Background** dims the preset's background color where available. Classic already uses black. Thermal, Game Boy and CRT use both cell colors to draw the image.
+
+Changes apply across built-in presets and their gallery previews. You can adjust a paused frame. Captures include the edits and omit the panel.
+
+### Save and share presets
+
+1. Choose a style and make your edits. Press **K**, type a name such as `Blue Hour`, then press **Enter**. This creates `Blue Hour.tui-cam.json` in the current directory. Existing files are never overwritten.
+2. Press **L** and type `Blue Hour` or paste the path to a `.json` file. Press **Enter** to load or **Esc** to cancel. A failed load leaves your current view intact.
+3. Share the JSON file itself. The recipient can open it with **L** or use it directly from the command line.
+
+```bash
+bun run start --mock --preset-file "Blue Hour.tui-cam.json"
+bun run start photo.jpg --preset-file "Blue Hour.tui-cam.json" --export portrait.png
+```
+
+Names start with a letter or digit and allow up to 60 ASCII letters, digits, spaces, hyphens and underscores. Version 1 files store the base style, effect, built-in ramp name, palette, source color mode, mirror, supersampling and all five editor sliders. You can edit the `#RRGGBB` colors while keeping their order and count. Glitch derives colors from the input and uses an empty palette.
+
+Presets omit frames, input paths, device selection, camera auto-exposure and animation history. Explicit CLI style flags override saved values. Selecting a different base style uses its built-in palette. The loader checks the version, fields, colors and slider steps and accepts files up to 16 KiB.
 
 ### Record an MP4
 

@@ -1,0 +1,16 @@
+import type { Preset } from "./presets.ts";
+
+// Slot order is part of the v1 preset file format. Glitch derives RGB from the source.
+export const palettes: Record<Preset, readonly number[]> = {
+  classic: [0xffffff, 0x000000],
+  matrix: [0xcaffdc, 0x27ff76, 0x006629],
+  thermal: [0x08062b, 0x311289, 0x92278f, 0xed3556, 0xff922c, 0xffe55e, 0xfffedd],
+  blueprint: [0x041530, 0x0b2846, 0x80faff],
+  gameboy: [0x0f380f, 0x306230, 0x8bac0f, 0x9bbc0f],
+  crt: [0xffbd51, 0xa34c09],
+  glitch: [],
+  ghost: [0x8e89ff, 0xcafffa, 0x42278e],
+  hacker: [0x65e7ff, 0xff87cc, 0x23456a],
+  braille: [0xe0eeff, 0x080d1a],
+  comic: [0x302449, 0xea525b, 0xffc747, 0xfff1d2, 0x170e29],
+};

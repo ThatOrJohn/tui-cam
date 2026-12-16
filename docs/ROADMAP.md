@@ -39,9 +39,9 @@ The milestones below are proposals. Unchecked items, command examples and shortc
 
 ## v1.3 · Edit and reuse presets
 
-- [ ] Add an optional editing panel with live exposure, contrast, character density and motion controls. Keep mirror accessible and expose background controls when available.
-- [ ] Save named presets with their effects, palettes, ramps and settings. Load, validate and share preset files. Verify that reopening a saved preset reproduces its settings and that invalid files leave the current view usable.
-- [ ] Integrate saved presets into the existing Tab gallery without displacing the ten built-in shortcuts.
+- [x] Add an [optional editing panel](../README.md#live-editing) with live exposure, contrast, character density and motion controls. Keep mirror accessible and expose background controls when available.
+- [x] [Save named presets](../README.md#save-and-share-presets) with their effects, palettes, ramps and settings. Load, validate and share preset files. Verify that reopening a saved preset reproduces its settings and that invalid files leave the current view usable.
+- [x] Integrate saved presets into the existing [Tab gallery](../README.md#presets) without displacing the ten built-in shortcuts.
 
 ## v2.0 · OBS and background removal
 

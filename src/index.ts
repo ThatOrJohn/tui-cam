@@ -10,8 +10,7 @@ import { requireScreenAccess } from "./camera/avfoundation.ts";
 import { FfmpegCamera } from "./camera/ffmpeg-camera.ts";
 import { createShaderPipeline, type ShaderPipeline } from "./pipeline/shader-pipeline.ts";
 import { getNextEffect, type EffectName } from "./pipeline/effects.ts";
-import { getRamp } from "./ascii/ramps.ts";
-import { AsciiMapper } from "./ascii/ascii-mapper.ts";
+import { getRamp, getNextRamp } from "./ascii/ramps.ts";
 import { exportFile } from "./export.ts";
 import type { CameraSource } from "./camera/types.ts";
 import type { Action } from "./app/controls.ts";
@@ -34,17 +33,11 @@ const config = await (async () => {
 const { TuiCamApp } = await import("./app/app.ts");
 
 // State
-let currentEffect: EffectName = config.effect as EffectName;
-let mirror = config.mirror;
 let paused = false;
 let replaying = false;
-let supersample = false;
 
 // Camera is created in main() after we know the output dimensions
 let camera: CameraSource;
-
-// Create mapper
-const mapper = new AsciiMapper(config.ramp);
 
 let pendingGif: Promise<string> | undefined;
 let closing = false;
@@ -101,6 +94,7 @@ async function exportGif() {
 
 // Action handler
 function handleAction(action: Action): void {
+  const view = app.viewport;
   switch (action) {
     case "toggle-video":
       void toggleVideo();
@@ -121,18 +115,17 @@ function handleAction(action: Action): void {
       if (camera instanceof FileSource) camera.setPaused(paused);
       break;
     case "cycle-effect":
-      currentEffect = getNextEffect(currentEffect);
+      view.effect = getNextEffect(view.effect);
       break;
     case "cycle-ramp":
-      const nextRamp = mapper.cycleRamp();
-      app.setRamp(getRamp(nextRamp));
+      view.rampName = getNextRamp(view.rampName);
+      app.setRamp(getRamp(view.rampName));
       break;
     case "toggle-mirror":
-      mirror = !mirror;
+      view.mirror = !view.mirror;
       break;
     case "toggle-supersample":
-      supersample = !supersample;
-      app.viewport.supersample = supersample;
+      view.supersample = !view.supersample;
       break;
     case "cycle-pattern":
       if (camera instanceof MockCamera) {
@@ -159,7 +152,8 @@ async function main() {
   // Initialize app (creates renderer)
   await app.initialize();
 
-  app.viewport.preset = config.preset;
+  const view = app.viewport;
+  view.applyLook(config);
   app.statusBar.visible = !config.fullscreen;
 
   // Keep source pixels independent of terminal size for resize and 2x4 Braille.
@@ -168,7 +162,7 @@ async function main() {
   const exposure = new Exposure();
   let input: Frame | undefined;
   let previousEffect: EffectName | undefined;
-  let previousMirror = mirror;
+  let previousMirror = view.mirror;
   let elapsed = 0;
 
   if (config.input) {
@@ -187,9 +181,6 @@ async function main() {
   }
   pipeline = await createShaderPipeline(outWidth, outHeight, config.gpu);
 
-  // Initialize ramp in viewport
-  app.setRamp(getRamp(mapper.getRampName()));
-
   // FPS tracking
   let frameCount = 0;
   let lastFpsTime = performance.now();
@@ -207,12 +198,12 @@ async function main() {
     width: outWidth,
     height: outHeight,
     source: config.screen ? "screen" : config.mock ? `mock:${config.mockPattern}` : "cam",
-    effect: currentEffect as string,
-    ramp: mapper.getRampName(),
+    effect: view.effect as string,
+    ramp: view.rampName,
     isGpu: pipeline.isGpu,
     frameTimeMs: 0,
-    mirror,
-    supersample,
+    mirror: view.mirror,
+    supersample: view.supersample,
     debugInfo: undefined as string | undefined,
   };
 
@@ -244,13 +235,13 @@ async function main() {
           return;
         }
       }
-      // Update volatile status fields
+      const { effect: currentEffect, mirror, supersample } = view;
       status.fps = currentFps;
       status.frameTimeMs = lastFrameTime;
       status.effect = currentEffect;
       status.mirror = mirror;
       status.supersample = supersample;
-      status.ramp = mapper.getRampName();
+      status.ramp = view.rampName;
 
       status.preset = app.viewport.gallery ? "Gallery" : LABELS[app.viewport.preset];
       status.paused = paused;
@@ -279,7 +270,7 @@ async function main() {
       }
       previousEffect = currentEffect;
       previousMirror = mirror;
-      app.updateFrame(pipeline.processFrame(input, currentEffect, mirror), elapsed);
+      app.updateFrame(pipeline.processFrame(input, currentEffect, mirror), elapsed, input);
 
       // Track FPS
       frameCount++;

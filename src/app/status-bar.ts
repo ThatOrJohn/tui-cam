@@ -100,10 +100,12 @@ export class StatusBar extends Renderable {
     buffer.drawText(this.cachedText.slice(0, w), this._x, this._y, this.fgColor, bgColor);
 
     // Draw keybind hint on the right
-    const hint = w >= this.cachedText.length + 42 ? " [Tab] styles [f] full [h] help [q] quit " : " Tab styles  F full  H ";
+    const hint = w >= this.cachedText.length + 51 ? " [Tab] styles [a] edit [f] full [h] help [q] quit " : " A edit  H help ";
     const hintX = this._x + w - hint.length;
     if (hintX > this._x + this.cachedText.length) {
       buffer.drawText(hint, hintX, this._y, this.accentColor, bgColor);
+    } else if (w >= this.cachedText.length + 8) {
+      buffer.drawText(" A edit ", this._x + w - 8, this._y, this.accentColor, bgColor);
     }
   }
 }

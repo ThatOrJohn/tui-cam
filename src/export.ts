@@ -7,7 +7,6 @@ import { frameText } from "./ascii/text.ts";
 import { encoder } from "./ascii/video.ts";
 import { openFile } from "./camera/file-source.ts";
 import type { AppConfig } from "./config.ts";
-import type { EffectName } from "./pipeline/effects.ts";
 import { createShaderPipeline, type ShaderPipeline } from "./pipeline/shader-pipeline.ts";
 
 function fit(width: number, height: number) {
@@ -24,7 +23,7 @@ export async function exportFile(config: AppConfig) {
   const extension = extname(path).toLowerCase();
   const snapshot = extension === ".txt" || extension === ".png";
   const renderer = new CellRenderer();
-  const style = { preset: config.preset, ramp: getRamp(config.ramp), color: config.color, supersample: false };
+  const style = { ...config, ramp: getRamp(config.ramp) };
   const temp = mkdtempSync(join(dirname(path), ".tui-cam-"));
   const file = join(temp, "output" + extension);
   let pipeline: ShaderPipeline | undefined;
@@ -46,7 +45,7 @@ export async function exportFile(config: AppConfig) {
       if (interrupted) throw new Error("Export interrupted");
       pipeline ??= await createShaderPipeline(frame.width, frame.height, false);
       size ??= fit(frame.width, frame.height);
-      const processed = pipeline.processFrame(frame, config.effect as EffectName, config.mirror);
+      const processed = pipeline.processFrame(frame, config.effect, config.mirror);
       const cells = renderer.render(processed, style, size.cols, size.rows, frame.timestamp);
       if (snapshot) {
         const data = extension === ".txt" ? frameText(cells) : rasterize(cells).toBuffer("image/png");
