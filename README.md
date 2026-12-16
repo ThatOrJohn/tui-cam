@@ -28,6 +28,10 @@ Built with [OpenTUI](https://opentui.com) and [Bun](https://bun.sh).
 
 ![Effects demo](screenshots/effects.png)
 
+## Roadmap
+
+Next up is saving the current frame as a PNG and the last five seconds as a GIF. The [roadmap](docs/ROADMAP.md) tracks remaining v1.0 checks, capture and export, new inputs, custom presets and OBS integration.
+
 ## Requirements
 
 - [Bun](https://bun.sh) v1.3+ — The JavaScript runtime that's fast enough to make this nonsense work

@@ -1,0 +1,57 @@
+# tui-cam roadmap
+
+The next goal is to let someone turn a live preview into a shareable five-second clip in under 30 seconds. Start with still images so the same rendering work can support GIFs, recordings and OBS.
+
+The milestones below are proposals. Unchecked items, command examples and shortcut ideas describe future work. See the [README](../README.md#usage) for commands that work today.
+
+## v1.0 shipped
+
+- [x] Fix grayscale ramps, preserve proportions on resize and lift dim camera input.
+- [x] Add fullscreen, all [ten presets](../README.md#presets), number shortcuts and a live comparison gallery on Tab. The gallery shipped ahead of the original v1.3 plan.
+- [x] Separate camera capture rate from terminal FPS. Default to 30 fps capture and 24 fps display.
+- [x] Pin Bun 1.4.5 for project scripts and make WebGPU opt-in. The test suite, mock camera and synthetic FFmpeg runs passed. Physical camera verification remains open.
+
+## v1.0 follow-up
+
+- [ ] **Verify the physical camera on macOS.** Run `bun run start` with the reported 30 fps camera for at least a minute, past the previous 10–28 second crash window. Check framing, exposure, pause, resize, gallery, fullscreen and clean exit with Q. Confirm the camera turns off and the terminal is restored.
+- [ ] **Make startup failures actionable.** Test a missing FFmpeg binary, a broken library dependency and an unsupported camera rate. Point users to `FFMPEG_PATH` or a supported `--camera-fps` value as appropriate. Keep machine-specific paths out of the repo.
+- [ ] **Automate the startup regression check.** Run a sustained mock session in a pseudo-terminal, confirm frames continue to arrive and check the exit code after Q. Short unit tests missed the native crash.
+- [ ] **Simplify installation.** Evaluate a Homebrew formula or standalone executable. Verify on a clean Mac without a checkout, including how users get FFmpeg for live capture.
+- [ ] **Refresh the README demo.** Show five distinct presets in a short looping GIF, with the command used to reproduce it.
+
+## v1.1 · Capture and share
+
+- [ ] Extract a reusable grid of glyphs and foreground/background colors from [CellRenderer](../src/ascii/render.ts). Make the terminal and export paths consume the same styled frame. Keep help, status and gallery labels out of exports.
+- [ ] Save a PNG of the current image, including a paused frame. Verify color, aspect ratio, half-blocks and Braille against the preview.
+- [ ] Copy plain Unicode art to the clipboard and support text export with line breaks and spacing intact.
+- [ ] Save the preceding five seconds as a looping GIF using bounded in-memory history. Preserve the actual animation timing and handle shorter sessions. Add timed capture from the CLI, for example `tui-cam --preset matrix --gif 5`.
+- [ ] Start and stop MP4 recording with a visible indicator. Finalize the file on stop or normal quit.
+- [ ] Add a countdown and combine four snapshots into a photo booth strip.
+- [ ] Show the saved path or a useful error. Avoid overwriting existing files and test export failures without interrupting the preview.
+
+**Controls to resolve.** C already returns to Classic. Keep that binding and choose a free key for snapshots. The proposed shortcuts are G for GIF, V for video, Y for clipboard and B for photo booth. Update help and the README when the bindings ship.
+
+## v1.2 · More input sources
+
+- [ ] Open still images and local videos through the [camera source interface](../src/camera/types.ts) without requesting webcam access. Preserve video timing and define pause, replay and end-of-file behavior.
+- [ ] Support noninteractive conversion, for example `tui-cam avatar.png --export avatar.txt` and `tui-cam clip.mp4 --preset blueprint --export clip.gif`. Check output dimensions, duration and exit codes.
+- [ ] Add opt-in screen capture with `--screen`. Handle denied permissions and clearly identify the active source.
+
+## v1.3 · Edit and reuse presets
+
+- [ ] Add an optional editing panel with live exposure, contrast, character density and motion controls. Keep mirror accessible and expose background controls when available.
+- [ ] Save named presets with their effects, palettes, ramps and settings. Load, validate and share preset files. Verify that reopening a saved preset reproduces its settings and that invalid files leave the current view usable.
+- [ ] Integrate saved presets into the existing Tab gallery without displacing the ten built-in shortcuts.
+
+## v2.0 · OBS and background removal
+
+- [ ] Add an opt-in, loopback-only browser source via `tui-cam --serve`. Stream the styled image at a fixed output size without terminal controls. Verify that terminal resizing leaves the OBS output stable and live preset changes appear in OBS.
+- [ ] Add optional local background removal and transparent output. Check edges around moving subjects and confirm that disabling removal restores the full frame.
+- [ ] Document and test the route from the browser source through OBS Virtual Camera to a meeting app. Today the [manual window capture workflow](../README.md#practical-options) is available.
+
+## Later experiments
+
+- [ ] Investigate a native virtual camera that works without OBS.
+- [ ] Explore opt-in, on-device face tracking, automatic framing, extra facial detail and gesture-triggered snapshots. Ghost already provides motion trails.
+- [ ] Revisit GPU processing only if profiling identifies a bottleneck. Verify actual frame processing, reliable startup and CPU fallback before enabling it by default.
+- [ ] Evaluate the [original rendering experiments](ARCHITECTURE.md#rendering-experiments), including low-bandwidth SSH output and text-based recording and replay.

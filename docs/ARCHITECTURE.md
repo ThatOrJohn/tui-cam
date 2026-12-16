@@ -1,5 +1,7 @@
 # TUI-CAM — Architecture & Scope Notes
 
+These are the original design notes. See the [current pipeline](../README.md#pipeline-flow) for the v1.0 implementation and the [roadmap](ROADMAP.md) for outstanding work.
+
 ## Project Goal
 
 Build a deliberately over-engineered ASCII webcam rendered in a terminal using OpenTUI. The project is intentionally playful, but should be architected cleanly enough to serve as a real testbed for OpenTUI rendering performance, diffing behavior, and component composition.
@@ -168,23 +170,20 @@ Correctness < smoothness < fun
 ## Development Modes
 
 - `--mock`
-  - Uses static images or looping video
+  - Generates animated test patterns
 - `--fps <n>`
   - Cap frame rate
 - `--resolution WxH`
-  - Override terminal-based sizing
+  - Set source dimensions before terminal sampling
 
 ---
 
-## Extra Cursed Ideas (Explicitly In-Scope)
+## Rendering experiments
 
-These are optional but encouraged once the core loop works:
+The remaining experiments are optional. Edge detection, color, mirror mode and the Glitch preset shipped in v1.0.
 
-- Edge-detection-only ASCII mode
 - Temporal dithering to fake higher resolution
 - Multiple character ramps blended by brightness
-- Color ASCII using terminal colors
-- Mirror mode (selfie correctness)
 - FPS-driven glitching when overloaded
 - Record frames to a `.txtvid` format and replay
 - SSH-friendly low-bandwidth mode
