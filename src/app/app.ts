@@ -177,6 +177,7 @@ export class TuiCamApp {
   }
 
   updateStatus(info: Partial<StatusInfo>): void {
+    if (info.source !== undefined) this.viewport.screenCapture = info.source === "screen";
     this.statusBar.update(info);
   }
 

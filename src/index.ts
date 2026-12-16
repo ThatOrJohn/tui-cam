@@ -6,23 +6,32 @@ import type { Frame } from "./camera/types.ts";
 import { parseConfig } from "./config.ts";
 import { MockCamera, getNextPattern, type PatternName } from "./camera/mock-camera.ts";
 import { FileSource } from "./camera/file-source.ts";
+import { requireScreenAccess } from "./camera/avfoundation.ts";
 import { FfmpegCamera } from "./camera/ffmpeg-camera.ts";
 import { createShaderPipeline, type ShaderPipeline } from "./pipeline/shader-pipeline.ts";
 import { getNextEffect, type EffectName } from "./pipeline/effects.ts";
 import { getRamp } from "./ascii/ramps.ts";
 import { AsciiMapper } from "./ascii/ascii-mapper.ts";
-import { TuiCamApp } from "./app/app.ts";
+import { exportFile } from "./export.ts";
 import type { CameraSource } from "./camera/types.ts";
 import type { Action } from "./app/controls.ts";
 
-const config = (() => {
+const config = await (async () => {
   try {
-    return parseConfig();
+    const options = parseConfig();
+    if (options.exportPath) {
+      await exportFile(options);
+      console.log(`Saved ${options.exportPath}`);
+      process.exit(0);
+    }
+    return options;
   } catch (error) {
     console.error(`tui-cam: ${error}`);
     process.exit(1);
   }
 })();
+
+const { TuiCamApp } = await import("./app/app.ts");
 
 // State
 let currentEffect: EffectName = config.effect as EffectName;
@@ -146,6 +155,7 @@ const app = new TuiCamApp({
 let pipeline: ShaderPipeline;
 
 async function main() {
+  if (config.screen) await requireScreenAccess();
   // Initialize app (creates renderer)
   await app.initialize();
 
@@ -165,8 +175,10 @@ async function main() {
     camera = new FileSource(config.input, outWidth, outHeight, config.fps);
   } else if (config.mock) {
     camera = new MockCamera(outWidth, outHeight, config.fps, config.mockPattern as PatternName);
+  } else if (config.screen) {
+    camera = new FfmpegCamera(outWidth, outHeight, config.fps, "screen");
   } else {
-    camera = new FfmpegCamera(outWidth, outHeight, config.fps, config.cameraIndex, config.cameraFps);
+    camera = new FfmpegCamera(outWidth, outHeight, config.fps, "camera", config.cameraIndex, config.cameraFps);
   }
 
   await camera.start();
@@ -194,7 +206,7 @@ async function main() {
     targetFps: config.fps,
     width: outWidth,
     height: outHeight,
-    source: config.mock ? `mock:${config.mockPattern}` : "cam",
+    source: config.screen ? "screen" : config.mock ? `mock:${config.mockPattern}` : "cam",
     effect: currentEffect as string,
     ramp: mapper.getRampName(),
     isGpu: pipeline.isGpu,

@@ -13,13 +13,16 @@ function render(worker: Worker, cells: StyledFrame): Promise<Raster> {
   });
 }
 
-function encoder(path: string, fps: number, { width, height }: Raster) {
+export function encoder(path: string, fps: number, { width, height }: Pick<Raster, "width" | "height">) {
+  // A palette per frame keeps GIF conversion streaming even for long videos.
+  const options = path.endsWith(".gif")
+    ? ["-filter_complex", "split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1", "-loop", "0"]
+    : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"];
   try {
     return Bun.spawn([
       Bun.env.FFMPEG_PATH || "ffmpeg", "-v", "error", "-nostdin", "-n",
       "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", `${width}x${height}`,
-      "-framerate", String(fps), "-i", "pipe:0", "-an", "-c:v", "libx264",
-      "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", path,
+      "-framerate", String(fps), "-i", "pipe:0", "-an", ...options, path,
     ], { stdin: "pipe", stdout: "ignore", stderr: "pipe" });
   } catch {
     throw new Error("Install FFmpeg with libx264 or set FFMPEG_PATH");

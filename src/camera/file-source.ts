@@ -2,16 +2,16 @@ import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { CameraSource, Frame } from "./types.ts";
 
-function decode(path: string, width: number, height: number, fps: number) {
+function decode(path: string, width: number, height: number, fps: number, firstOnly: boolean) {
   try {
     // PAM carries the scaled dimensions, including automatic rotation, without a probe process.
     // The fps filter can duplicate a single image at high display rates.
     const still = /\.(png|jpe?g|bmp|tiff?|webp|avif|heic|ppm|pgm)$/i.test(path);
-    const timing = still ? "" : `setpts=PTS-STARTPTS,fps=${fps}:eof_action=pass,`;
+    const timing = still || firstOnly ? "" : `setpts=PTS-STARTPTS,fps=${fps}:eof_action=pass,`;
     return Bun.spawn([
       Bun.env.FFMPEG_PATH || "ffmpeg", "-nostdin", "-v", "error", "-xerror",
       "-protocol_whitelist", "file", "-i", resolve(path), "-map", "0:V:0", "-an",
-      ...(still ? ["-frames:v", "1"] : []),
+      ...(still || firstOnly ? ["-frames:v", "1"] : []),
       "-vf", `${timing}scale=${width}:${height}:force_original_aspect_ratio=decrease`,
       "-pix_fmt", "rgba", "-c:v", "pam", "-f", "image2pipe", "pipe:1",
     ], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
@@ -54,6 +54,33 @@ async function* frames(stream: ReadableStream<Uint8Array>, fps: number) {
   if (frame || header) throw new Error("Incomplete frame from FFmpeg");
 }
 
+// Both playback and offline conversion pull from the same decoder. Closing
+// the iterator early also stops FFmpeg if the consumer fails.
+export async function openFile(path: string, width: number, height: number, fps: number, firstOnly = false) {
+  if (!(await stat(path)).isFile()) throw new Error(`Expected a local file: ${path}`);
+  const proc = decode(path, width, height, fps, firstOnly);
+  const errors = (async () => {
+    let detail = "";
+    for await (const bytes of proc.stderr) detail = (detail + Buffer.from(bytes).toString()).slice(-4096);
+    return detail.trim();
+  })();
+  async function* read() {
+    let seen = false;
+    try {
+      for await (const frame of frames(proc.stdout, fps)) {
+        seen = true;
+        yield frame;
+      }
+      const code = await proc.exited;
+      const detail = await errors;
+      if (!seen || code !== 0) throw new Error(`Cannot decode ${path}: ${detail || (seen ? "FFmpeg decoding failed" : "No video or image frames")}`);
+    } finally {
+      if (proc.exitCode === null && !proc.signalCode) proc.kill("SIGKILL");
+    }
+  }
+  return { proc, input: read() };
+}
+
 export class FileSource implements CameraSource {
   private proc?: ReturnType<typeof decode>;
   private queue: Frame[] = [];
@@ -67,21 +94,10 @@ export class FileSource implements CameraSource {
   constructor(private path: string, private width: number, private height: number, private fps: number) {}
 
   async start() {
-    if (!(await stat(this.path)).isFile()) throw new Error(`Expected a local file: ${this.path}`);
-    const proc = decode(this.path, this.width, this.height, this.fps);
+    const { proc, input } = await openFile(this.path, this.width, this.height, this.fps);
     this.proc = proc;
-    const errors = (async () => {
-      let detail = "";
-      for await (const bytes of proc.stderr) detail = (detail + Buffer.from(bytes).toString()).slice(-4096);
-      return detail.trim();
-    })();
-    const input = frames(proc.stdout, this.fps);
     const first = await input.next();
-    if (first.done) {
-      const detail = await errors;
-      this.stop();
-      throw new Error(`Cannot decode ${this.path}: ${detail || "No video or image frames"}`);
-    }
+    if (first.done) throw new Error("No frames");
     this.current = first.value;
     this.origin = this.pausedAt = undefined;
     this.eof = false;
@@ -94,10 +110,7 @@ export class FileSource implements CameraSource {
         this.queue.push(frame);
         if (this.queue.length >= 3) await new Promise<void>(resume => this.wake = resume);
       }
-      const code = await proc.exited;
-      const detail = await errors;
       if (this.proc !== proc) return;
-      if (code !== 0) throw new Error(detail || "FFmpeg decoding failed");
       this.eof = true;
     };
     void fill().catch(error => {

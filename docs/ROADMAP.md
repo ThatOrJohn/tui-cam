@@ -32,8 +32,10 @@ The milestones below are proposals. Unchecked items, command examples and shortc
 ## v1.2 · More input sources
 
 - [x] Open still images and local videos through the [camera source interface](../src/camera/types.ts) without requesting webcam access. Space pauses and resumes playback. At the end, hold the final frame until Space replays the video.
-- [ ] Support noninteractive conversion, for example `tui-cam avatar.png --export avatar.txt` and `tui-cam clip.mp4 --preset blueprint --export clip.gif`. Check output dimensions, duration and exit codes.
-- [ ] Add opt-in screen capture with `--screen`. Handle denied permissions and clearly identify the active source.
+- [x] Support [noninteractive conversion](../README.md#convert-files-without-opening-the-preview), for example `tui-cam avatar.png --export avatar.txt` and `tui-cam clip.mp4 --preset blueprint --export clip.gif`. Check output dimensions, duration and exit codes.
+- [x] Add [opt-in screen capture](../README.md#screen-capture-on-macos) with `--screen`. Handle denied permissions and clearly identify the active source.
+
+- [ ] Verify live macOS screen capture manually. Check denied and granted access, fullscreen identification, and that quitting stops capture. Automated tests use simulated inputs.
 
 ## v1.3 · Edit and reuse presets
 

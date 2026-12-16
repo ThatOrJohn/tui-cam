@@ -1,10 +1,11 @@
+import { cameraName, screenHint } from "./avfoundation.ts";
 import type { Frame, CameraSource } from "./types.ts";
 
 export class FfmpegCamera implements CameraSource {
   private width: number;
   private height: number;
   private fps: number;
-  private cameraIndex: string;
+  private startupTimer?: ReturnType<typeof setTimeout>;
   private running = false;
   private frame: Frame | null = null;
   private proc: ReturnType<typeof Bun.spawn> | null = null;
@@ -15,6 +16,12 @@ export class FfmpegCamera implements CameraSource {
     const detail = this.stderr.trim();
     if (/library not loaded|error while loading shared libraries|symbol not found|dyld\[|dyld:/i.test(detail)) {
       return `FFmpeg could not load a dependency. Reinstall FFmpeg or set FFMPEG_PATH to a working binary.\n${detail}`;
+    }
+    if (this.source === "screen") {
+      const cause = /denied|not authorized|not permitted|permission/i.test(detail)
+        ? "Screen recording permission denied."
+        : "Screen capture stopped. Check that display 0 is available and FFmpeg supports AVFoundation.";
+      return `${cause} ${screenHint}\n${detail}`.trim();
     }
     if (/frame\s*rate.*(?:not supported|unsupported)|unsupported frame\s*rate/i.test(detail)) {
       const rates = Array.from(detail.matchAll(/@\[[\d.]+\s+([\d.]+)\]fps/g), m => Number(m[1]));
@@ -30,11 +37,12 @@ export class FfmpegCamera implements CameraSource {
   private frameBufB: Uint8ClampedArray;
   private useA = true;
 
-  constructor(width: number, height: number, fps: number, cameraIndex = "0", private readonly cameraFps = 30) {
+  constructor(width: number, height: number, fps: number, private readonly source: "screen" | "camera" = "camera",
+              private readonly cameraIndex = "default", private readonly cameraFps = 30) {
     this.width = width;
     this.height = height;
     this.fps = fps;
-    this.cameraIndex = cameraIndex;
+
     const frameSize = width * height * 4;
     this.frameBufA = new Uint8ClampedArray(frameSize);
     this.frameBufB = new Uint8ClampedArray(frameSize);
@@ -43,11 +51,27 @@ export class FfmpegCamera implements CameraSource {
   async start(): Promise<void> {
     const { width, height, fps, cameraIndex } = this;
 
+    const screen = this.source === "screen";
+    const binary = Bun.env.FFMPEG_PATH || "ffmpeg";
+    let device = screen ? "Capture screen 0" : "default";
+    if (!screen && cameraIndex !== "default") {
+      // FFmpeg exits nonzero even for successful -list_devices queries.
+      let listing: string;
+      try {
+        const list = Bun.spawnSync([binary, "-f", "avfoundation", "-list_devices", "true", "-i", ""],
+          { stdin: "ignore", timeout: 5000 });
+        listing = list.stderr.toString();
+      } catch (error) {
+        throw new Error(`Cannot list cameras. Check FFMPEG_PATH. ${error}`);
+      }
+      device = cameraName(cameraIndex, listing);
+    }
+
     // Scale to exact output dimensions via ffmpeg's scale filter.
     // This lets the webcam capture at its native resolution and avfoundation
     // won't reject an unsupported video_size.
     const args = [
-      Bun.env.FFMPEG_PATH || "ffmpeg",
+      binary, "-nostdin",
       // input flags -> minimize latency
       "-fflags", "nobuffer",
       "-flags", "low_delay",
@@ -57,8 +81,8 @@ export class FfmpegCamera implements CameraSource {
       "-analyzeduration", "0",
       "-f", "avfoundation",
       // AVFoundation requires a hardware mode even when rendering at a lower rate.
-      "-framerate", String(this.cameraFps),
-      "-i", cameraIndex,
+      "-framerate", String(screen ? fps : this.cameraFps),
+      "-i", device, "-an",
       "-vf", `scale=${width}:${height}:force_original_aspect_ratio=increase,format=rgba,crop=${width}:${height}`,
       "-pix_fmt", "rgba",
       "-r", String(fps), // Output rate for the terminal
@@ -80,8 +104,16 @@ export class FfmpegCamera implements CameraSource {
     this.readerDone = false;
 
     this.stderr = "";
+    if (screen) {
+      this.startupTimer = setTimeout(() => {
+        if (this.frame || this.readerDone) return;
+        this.stderr += "\nNo screen frames received within 10 seconds.";
+        this.proc?.kill("SIGKILL");
+      }, 10000);
+    }
     // stdout can close before the final diagnostic arrives on stderr.
     void Promise.all([this.readFrames(), this.readStderr()]).then(() => {
+      clearTimeout(this.startupTimer);
       this.readerDone = true;
     });
   }
@@ -131,6 +163,7 @@ export class FfmpegCamera implements CameraSource {
           // Copy only the most recent frame
           frameData.set(buffer.subarray(lastFrameStart, lastFrameStart + frameSize));
           
+          if (!this.frame) clearTimeout(this.startupTimer);
           this.frame = {
             width: this.width,
             height: this.height,
@@ -175,9 +208,10 @@ export class FfmpegCamera implements CameraSource {
   }
 
   stop(): void {
+    clearTimeout(this.startupTimer);
     this.running = false;
     if (this.proc) {
-      this.proc.kill();
+      this.proc.kill("SIGKILL");
       this.proc = null;
     }
   }

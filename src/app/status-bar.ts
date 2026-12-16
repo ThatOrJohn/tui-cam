@@ -58,9 +58,12 @@ export class StatusBar extends Renderable {
     const info = this.info;
     const parts: string[] = [];
 
+    if (info.source === "screen") parts.push("SCREEN 0");
     parts.push("TUI-CAM");
+    if (info.source === "cam") parts.push("Camera");
+    if (info.source.startsWith("mock")) parts.push(info.source.replace(/^mock/, "Mock"));
     const ended = info.source === "ended";
-    if (ended) parts.push("End (Space replay)");
+    if (ended) parts.push("Video End (Space replay)");
     if (info.source === "image") parts.push("Image");
     if (info.source === "video") parts.push("Video");
     parts.push(info.preset);

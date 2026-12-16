@@ -18,6 +18,7 @@ export class AsciiViewport extends Renderable {
   private time = 0;
   private displayed?: StyledFrame;
   recordingSince?: number;
+  screenCapture = false;
   private booth?: PhotoBooth;
   private notice = "";
   private noticeUntil = 0;
@@ -100,10 +101,17 @@ export class AsciiViewport extends Renderable {
     if (performance.now() < this.noticeUntil && this.height > 0) {
       buffer.drawText(this.notice.slice(0, this.width), this.x, this.y + this.height - 1, accent, dark);
     }
+    // Draw after the preview, so the source remains visible in fullscreen
+    // and gallery mode without becoming part of saved frames.
+    if (this.screenCapture && this.height > 0) {
+      buffer.drawText("SCREEN 0".slice(0, this.width), this.x, this.y, white, red);
+    }
     if (this.recordingSince !== undefined && this.height > 0) {
       const seconds = Math.floor((performance.now() - this.recordingSince) / 1000);
       const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
-      const label = `REC ${minutes}:${String(seconds % 60).padStart(2, "0")}`.slice(0, this.width);
+      const available = this.width - (this.screenCapture ? 9 : 0);
+      if (available <= 0) return;
+      const label = `REC ${minutes}:${String(seconds % 60).padStart(2, "0")}`.slice(0, available);
       buffer.drawText(label, this.x + this.width - label.length, this.y, white, red);
     }
   }

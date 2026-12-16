@@ -1,6 +1,6 @@
 # tui-cam
 
-Render your webcam, local images, videos or test patterns in the terminal using character ramps, colored half-blocks or Braille dots.
+Render your webcam, screen, local images, videos or test patterns in the terminal using character ramps, colored half-blocks or Braille dots.
 
 Built with [OpenTUI](https://opentui.com) and [Bun](https://bun.sh).
 
@@ -13,6 +13,7 @@ Built with [OpenTUI](https://opentui.com) and [Bun](https://bun.sh).
 ## Features
 
 - **Live webcam capture** via ffmpeg — your face, now in glorious monochrome blocks
+- **Opt-in screen capture** with a visible display label, including in fullscreen
 - **10 live presets** with a side-by-side gallery and fullscreen mode
 - **Adaptive exposure** for dim rooms and aspect-preserving center cropping on resize
 - **6 image effects**: edges (Sobel), posterize, contrast, invert, threshold, none
@@ -35,10 +36,10 @@ MP4 recording, looping GIFs, photo booth strips, PNG snapshots and Unicode text 
 ## Requirements
 
 - [Bun](https://bun.sh) v1.3+ — The JavaScript runtime that's fast enough to make this nonsense work
-- [ffmpeg](https://ffmpeg.org/) — For local images and videos, live webcam capture and MP4 recording. Recording requires the libx264 encoder, even with `--mock`.
-- **macOS** (currently uses AVFoundation for camera access)
+- [ffmpeg](https://ffmpeg.org/) — For local images and videos, webcam and screen capture, and MP4 recording. Recording requires the libx264 encoder, even with `--mock`.
+- **macOS** (currently uses AVFoundation for camera and screen access)
 - A terminal that supports Unicode half-block characters (most modern terminals do)
-- A webcam only for live capture
+- A webcam only for camera mode
 
 ## Install
 
@@ -56,6 +57,19 @@ bun install
 bun run start
 ```
 
+### Screen capture on macOS
+
+```bash
+bun run start --screen
+bun run start --screen --fps 12 --preset blueprint --fullscreen
+```
+
+`--screen` captures the first active display (AVFoundation screen 0) without audio. Close sensitive windows and hide notifications first. Move the preview to another display if you see it repeating inside itself. The red **SCREEN 0** label stays visible in fullscreen and the gallery. **Space** freezes the preview while capture continues. Press **Q** or **Ctrl+C** to stop capture.
+
+On first use, macOS may ask for screen recording access. If denied, open **System Settings → Privacy & Security → Screen & System Audio Recording**, enable screen recording for the app running your terminal, then quit and reopen that app. See [Apple’s permission guide](https://support.apple.com/guide/mac-help/control-access-screen-system-audio-recording-mchld6aa7d23/mac). A failed screen capture exits without switching to the webcam.
+
+Use `--fps` for both screen capture and preview. Webcam exposure correction is disabled. The interactive save keys and timed `--gif` work as usual. The source label is a preview overlay. Use `--export` only with local files.
+
 ### Still images and local videos
 
 Pass one local file path before or after the options. Quote paths containing spaces. File mode skips webcam access and automatic exposure correction.
@@ -70,6 +84,22 @@ bun run start clip.mov --preset matrix --gif 5
 Videos play silently at their original speed, sampled at the terminal frame rate. Press **Space** to pause or resume. At the end, the last frame stays on screen for styling and export. Press **Space** again to replay from the beginning. Still images stay open until you quit, and **Space** freezes animated presets.
 
 FFmpeg determines which formats are available. Only local file paths are accepted. For files, `--resolution` sets the maximum decoded width and height while preserving proportions. The terminal then crops from the center as it does for the webcam. All preview controls and exports, including photo booth strips, work with file input.
+
+### Convert files without opening the preview
+
+Use `--export` with a local file to run without a terminal or webcam. The output extension selects the format.
+
+```bash
+bun run start avatar.png --preset braille --export avatar.txt
+bun run start "my photo.jpg" --color --size 80x30 --export portrait.png
+bun run start clip.mp4 --preset blueprint --fps 12 --export clip.gif
+bun run start clip.mov --preset thermal --export thermal.mp4
+```
+
+- **TXT and PNG** use the first frame. Text preserves spaces and Unicode glyphs without terminal colors.
+- **GIF and MP4** render the entire video silently at `--fps` (default 24). GIFs loop and support up to 50 fps. MP4 requires FFmpeg with libx264. Still inputs produce a single frame. For a timed preview capture, use `--gif` separately.
+- **Sizing** defaults to a grid that fits the source proportions within 96 columns and 48 rows. Set `--size COLSxROWS` for an exact grid with center cropping, up to 160×90. Each cell measures 12×24 pixels in PNG and MP4, or 6×12 in GIF. `--resolution` still controls decoding.
+- **Scripts** can use the exit code. Success prints the saved path and exits with 0. Errors go to stderr and exit with 1. The destination directory must exist. Existing files are never replaced.
 
 ### Mock camera (no webcam needed)
 
@@ -108,9 +138,12 @@ The renderer assumes cells twice as tall as they are wide. It fills the availabl
 | Flag                 | Description                                                                      | Default       |
 | -------------------- | -------------------------------------------------------------------------------- | ------------- |
 | `--preset <name>` | Start in a style from the table above or Classic | `classic` |
+| `--export <path>` | Convert a local file to TXT, PNG, GIF or MP4 and exit | off |
+| `--size <COLSxROWS>` | Set the character grid for `--export` | fit within 96×48 |
 | `--gif <seconds>` | Save a looping GIF and exit after 1–5 whole seconds of preview | off |
 | `--fullscreen` | Use the whole terminal without the status bar | off |
 | `--no-auto-exposure` | Disable brightness correction for live input | correction on |
+| `--screen` | Capture the first active macOS display without audio | off |
 | `--mock`             | Use mock camera with test patterns                                               | off           |
 | `--pattern <name>`   | Mock pattern: `gradient`, `checkerboard`, `sinewave`, `noise`, `bars`, `circle`  | `gradient`    |
 | `--fps <n>`          | Terminal frame rate                                                                | `24`          |
@@ -122,7 +155,7 @@ The renderer assumes cells twice as tall as they are wide. It fills the availabl
 | `--color`            | Use source colors in Classic                                          | off           |
 | `--gpu` | Experimental WebGPU initialization. Can crash on macOS. | off |
 | `--no-gpu` | Skip WebGPU initialization even if `--gpu` is supplied | CPU by default |
-| `--camera <index>`   | Camera device index for ffmpeg                                                   | `0`           |
+| `--camera <index>`   | AVFoundation camera index. Display indices are rejected. | system default           |
 | `--debug`            | Show debug stats in status bar                                                   | off           |
 
 ### Examples
@@ -265,7 +298,7 @@ This would skip the "capture terminal output" step but requires writing a virtua
 ### Pipeline Flow
 
 ```
-Webcam (ffmpeg) / Local image or video (ffmpeg) / Mock patterns
+Webcam or screen (ffmpeg) / Local image or video (ffmpeg) / Mock patterns
   ↓
 Raw RGBA frames → stable copy and adaptive exposure (live only)
   ↓
@@ -293,7 +326,8 @@ src/
   camera/
     types.ts              Frame + CameraSource interfaces
     mock-camera.ts        Animated test pattern generator
-    ffmpeg-camera.ts      Live webcam via ffmpeg subprocess
+    ffmpeg-camera.ts      Live webcam or screen via ffmpeg subprocess
+    avfoundation.ts       Screen permission and camera selection
     file-source.ts        Still image and timed video playback via ffmpeg
   pipeline/
     shader-pipeline.ts    GPU pipeline + CPU fallback, factory
