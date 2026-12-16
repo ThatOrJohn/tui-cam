@@ -6,6 +6,7 @@
   "private": true,
   "scripts": {
     "test": "bun test",
+    "test:smoke": "bun run scripts/smoke.ts",
     "start": "bun run src/index.ts",
     "start:mock": "bun run src/index.ts --mock",
     "dev": "bun --hot src/index.ts --mock"

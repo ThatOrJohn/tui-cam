@@ -250,7 +250,10 @@ src/
 
 ```bash
 bun run test
+bun run test:smoke
 ```
+
+The fast suite includes CLI startup failures using a missing executable and simulated FFmpeg errors. The separate smoke test runs an animated mock preview in a pseudo-terminal for 60 seconds, checks for updates every five seconds, then presses Q and verifies terminal restoration and a clean exit. Both run without webcam access.
 
 ## Troubleshooting
 
@@ -270,6 +273,8 @@ The experimental WebGPU probe can separately crash inside Dawn. Leave `--gpu` of
 - Disabling effects: ensure effect is `none`
 
 **FFmpeg errors:** Check that `ffmpeg -version` works and that another app is not using the camera. To select a different FFmpeg binary with AVFoundation support, run `FFMPEG_PATH=/path/to/ffmpeg bun run start`.
+
+If FFmpeg reports a missing library, reinstall FFmpeg or select a working binary with `FFMPEG_PATH`. If AVFoundation rejects the capture rate, use a rate from its mode list. For example, if the camera advertises 30 fps, run `bun run start --camera-fps 30`. The separate `--fps` option controls terminal updates.
 
 ## Credits
 

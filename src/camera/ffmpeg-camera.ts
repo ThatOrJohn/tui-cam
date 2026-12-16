@@ -9,7 +9,21 @@ export class FfmpegCamera implements CameraSource {
   private frame: Frame | null = null;
   private proc: ReturnType<typeof Bun.spawn> | null = null;
   private readerDone = false;
-  lastError = "";
+  private stderr = "";
+
+  get lastError(): string {
+    const detail = this.stderr.trim();
+    if (/library not loaded|error while loading shared libraries|symbol not found|dyld\[|dyld:/i.test(detail)) {
+      return `FFmpeg could not load a dependency. Reinstall FFmpeg or set FFMPEG_PATH to a working binary.\n${detail}`;
+    }
+    if (/frame\s*rate.*(?:not supported|unsupported)|unsupported frame\s*rate/i.test(detail)) {
+      const rates = Array.from(detail.matchAll(/@\[[\d.]+\s+([\d.]+)\]fps/g), m => Number(m[1]));
+      const rate = rates.find(value => value > 0 && value !== this.cameraFps);
+      const hint = rate ? `Try --camera-fps ${rate}.` : "Set --camera-fps to a supported camera rate.";
+      return `Camera does not support ${this.cameraFps} fps. ${hint}\n${detail}`;
+    }
+    return detail || "FFmpeg stopped. Check the camera and FFMPEG_PATH.";
+  }
 
   // Double-buffered frame data to avoid per-frame allocation
   private frameBufA: Uint8ClampedArray;
@@ -53,16 +67,23 @@ export class FfmpegCamera implements CameraSource {
       "pipe:1",
     ];
 
-    this.proc = Bun.spawn(args, {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+    try {
+      this.proc = Bun.spawn(args, {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+    } catch (cause) {
+      throw new Error(`Cannot start FFmpeg. Install FFmpeg or set FFMPEG_PATH to an executable binary.\n${cause}`);
+    }
 
     this.running = true;
     this.readerDone = false;
 
-    this.readFrames();
-    this.readStderr();
+    this.stderr = "";
+    // stdout can close before the final diagnostic arrives on stderr.
+    void Promise.all([this.readFrames(), this.readStderr()]).then(() => {
+      this.readerDone = true;
+    });
   }
 
   private async readFrames(): Promise<void> {
@@ -126,8 +147,6 @@ export class FfmpegCamera implements CameraSource {
       }
     } catch {
       // Stream closed
-    } finally {
-      this.readerDone = true;
     }
   }
 
@@ -143,9 +162,10 @@ export class FfmpegCamera implements CameraSource {
         const { done, value } = await reader.read();
         if (done) break;
         if (value) {
-          const text = decoder.decode(value);
-          if (text.trim()) {
-            this.lastError = (this.lastError + text).slice(-2048);
+          // Retain the initial cause as well as the end of long mode lists.
+          this.stderr += decoder.decode(value, { stream: true });
+          if (this.stderr.length > 8192) {
+            this.stderr = this.stderr.slice(0, 4096) + "\n...\n" + this.stderr.slice(-4000);
           }
         }
       }

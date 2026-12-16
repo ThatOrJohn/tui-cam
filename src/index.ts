@@ -131,7 +131,7 @@ async function main() {
 
     try {
       if (camera instanceof FfmpegCamera && !camera.isRunning()) {
-        const error = camera.lastError.trim() || "FFmpeg stopped. Check the camera and FFMPEG_PATH.";
+        const error = camera.lastError;
         // Restore the terminal after OpenTUI finishes this render pass.
         setImmediate(() => cleanup(error));
         return;

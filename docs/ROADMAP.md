@@ -9,13 +9,13 @@ The milestones below are proposals. Unchecked items, command examples and shortc
 - [x] Fix grayscale ramps, preserve proportions on resize and lift dim camera input.
 - [x] Add fullscreen, all [ten presets](../README.md#presets), number shortcuts and a live comparison gallery on Tab. The gallery shipped ahead of the original v1.3 plan.
 - [x] Separate camera capture rate from terminal FPS. Default to 30 fps capture and 24 fps display.
-- [x] Pin Bun 1.4.5 for project scripts and make WebGPU opt-in. The test suite, mock camera and synthetic FFmpeg runs passed. Physical camera verification remains open.
+- [x] Pin Bun 1.4.5 for project scripts and make WebGPU opt-in. The test suite, mock camera and synthetic FFmpeg runs passed. Initial physical webcam testing also passed.
 
 ## v1.0 follow-up
 
-- [ ] **Verify the physical camera on macOS.** Run `bun run start` with the reported 30 fps camera for at least a minute, past the previous 10–28 second crash window. Check framing, exposure, pause, resize, gallery, fullscreen and clean exit with Q. Confirm the camera turns off and the terminal is restored.
-- [ ] **Make startup failures actionable.** Test a missing FFmpeg binary, a broken library dependency and an unsupported camera rate. Point users to `FFMPEG_PATH` or a supported `--camera-fps` value as appropriate. Keep machine-specific paths out of the repo.
-- [ ] **Automate the startup regression check.** Run a sustained mock session in a pseudo-terminal, confirm frames continue to arrive and check the exit code after Q. Short unit tests missed the native crash.
+- [ ] **Complete the macOS webcam checklist.** The webcam worked in initial manual testing. Run `bun run start` with the reported 30 fps camera for at least a minute, past the previous 10–28 second crash window. Check framing, exposure, pause, resize, gallery, fullscreen and clean exit with Q. Confirm the camera turns off and the terminal is restored.
+- [x] **Make startup failures actionable.** CLI tests cover a missing executable and simulated FFmpeg library and frame rate failures. Errors retain the original diagnostic and suggest `FFMPEG_PATH` or an advertised `--camera-fps` value.
+- [x] **Automate the startup regression check.** `bun run test:smoke` checks a minute of mock preview updates in a pseudo-terminal, sends Q and verifies terminal restoration and exit code 0.
 - [ ] **Simplify installation.** Evaluate a Homebrew formula or standalone executable. Verify on a clean Mac without a checkout, including how users get FFmpeg for live capture.
 - [ ] **Refresh the README demo.** Show five distinct presets in a short looping GIF, with the command used to reproduce it.
 
