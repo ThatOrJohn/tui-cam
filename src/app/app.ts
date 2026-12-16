@@ -1,3 +1,5 @@
+import { savePng } from "../ascii/png.ts";
+import { frameText, saveText, copyText } from "../ascii/text.ts";
 import {
   createCliRenderer,
   type CliRenderer,
@@ -36,7 +38,7 @@ export class TuiCamApp {
   async initialize(renderer?: CliRenderer): Promise<void> {
     this.renderer = renderer ?? await createCliRenderer({
       targetFps: this.targetFps,
-      exitOnCtrlC: true,
+      exitOnCtrlC: false,
       useMouse: false,
     });
 
@@ -73,6 +75,13 @@ export class TuiCamApp {
   }
 
   private handleKey(key: KeyEvent): void {
+    // Route Ctrl+C through the same finalization path as Q.
+    if (key.ctrl && key.name === "c") {
+      this.onAction("quit");
+      return;
+    }
+    if (key.ctrl && key.name === "v") return;
+
     // Help overlay toggle
     if (this.helpVisible && key.name !== "h") {
       this.toggleHelp();
@@ -81,7 +90,9 @@ export class TuiCamApp {
 
     const action = getAction(key.name);
     if (action) {
-      if (action === "toggle-fullscreen") {
+      if (action === "save-png" || action === "copy-text" || action === "save-text") {
+        void this.exportFrame(action);
+      } else if (action === "toggle-fullscreen") {
         this.statusBar.visible = !this.statusBar.visible;
       } else if (action === "toggle-gallery") {
         this.viewport.gallery = !this.viewport.gallery;
@@ -93,6 +104,26 @@ export class TuiCamApp {
       } else {
         this.onAction(action);
       }
+    }
+  }
+
+  private async exportFrame(action: "save-png" | "copy-text" | "save-text"): Promise<void> {
+    const cells = this.viewport.snapshot;
+    if (!cells) {
+      this.viewport.notify(this.viewport.gallery ? "Select a preset before exporting" : "Waiting for a frame");
+      return;
+    }
+    try {
+      if (action === "copy-text") {
+        await copyText(frameText(cells));
+        this.viewport.notify("Copied text to clipboard");
+      } else {
+        const path = action === "save-png" ? savePng(cells) : saveText(frameText(cells));
+        this.viewport.notify(`Saved ${path}`);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.viewport.notify(`Export failed: ${message}`);
     }
   }
 

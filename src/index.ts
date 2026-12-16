@@ -1,3 +1,5 @@
+import { VideoRecording } from "./ascii/video.ts";
+import { saveGif } from "./ascii/gif.ts";
 import { Exposure } from "./pipeline/exposure.ts";
 import { LABELS } from "./ascii/presets.ts";
 import type { Frame } from "./camera/types.ts";
@@ -26,9 +28,68 @@ let camera: CameraSource;
 // Create mapper
 const mapper = new AsciiMapper(config.ramp);
 
+let pendingGif: Promise<string> | undefined;
+let closing = false;
+
+let recording: VideoRecording | undefined;
+
+async function toggleVideo() {
+  const viewport = app.viewport;
+  if (recording) {
+    recording.stop();
+    viewport.recordingSince = undefined;
+    viewport.notify("Finishing MP4...");
+    return;
+  }
+  const first = viewport.snapshot;
+  if (!first) {
+    viewport.notify(viewport.gallery ? "Select a preset before recording" : "Waiting for a frame");
+    return;
+  }
+  recording = new VideoRecording(first, () => viewport.snapshot, config.fps);
+  viewport.recordingSince = recording.started;
+  try {
+    const path = await recording.done;
+    if (!closing) viewport.notify(`Saved ${path}`);
+  } catch (error) {
+    if (!closing) viewport.notify(`MP4 failed: ${error}`);
+  } finally {
+    viewport.recordingSince = undefined;
+    recording = undefined;
+  }
+}
+
+async function exportGif() {
+  const viewport = app.viewport;
+  if (pendingGif || config.gifSeconds) {
+    viewport.notify("GIF capture already in progress");
+    return;
+  }
+  if (!viewport.snapshot) {
+    viewport.notify(viewport.gallery ? "Select a preset before exporting" : "Waiting for a frame");
+    return;
+  }
+  try {
+    viewport.notify("Saving GIF...");
+    pendingGif = saveGif(viewport.history.clip(performance.now()));
+    const path = await pendingGif;
+    if (!closing) viewport.notify(`Saved ${path}`);
+  } catch (error) {
+    if (!closing) viewport.notify(`GIF export failed: ${error}`);
+  } finally {
+    pendingGif = undefined;
+  }
+}
+
 // Action handler
 function handleAction(action: Action): void {
   switch (action) {
+    case "toggle-video":
+      void toggleVideo();
+      break;
+    case "save-gif":
+      void exportGif();
+      break;
     case "toggle-pause":
       paused = !paused;
       break;
@@ -136,6 +197,20 @@ async function main() {
         setImmediate(() => cleanup(error));
         return;
       }
+      const history = app.viewport.history;
+      if (config.gifSeconds && history.started !== undefined) {
+        const end = history.started + config.gifSeconds * 1000;
+        if (performance.now() >= end) {
+          // End exactly on the requested boundary, even on a slow render tick.
+          try {
+            pendingGif = saveGif(history.clip(end));
+            setImmediate(() => cleanup());
+          } catch (error) {
+            setImmediate(() => cleanup(String(error)));
+          }
+          return;
+        }
+      }
       // Update volatile status fields
       status.fps = currentFps;
       status.frameTimeMs = lastFrameTime;
@@ -195,10 +270,22 @@ async function main() {
   app.start();
 }
 
-function cleanup(error?: string) {
+async function cleanup(error?: string) {
+  if (closing) return;
+  closing = true;
+  recording?.stop();
   camera?.stop();
   if (pipeline) pipeline.destroy();
   app.renderer?.destroy();
+  const saves = [recording?.done, pendingGif].filter((save): save is Promise<string> => !!save);
+  for (const result of await Promise.allSettled(saves)) {
+    if (result.status === "fulfilled") {
+      const path = result.value;
+      process.stdout.write(`Saved ${path}\n`);
+    } else {
+      error ??= String(result.reason);
+    }
+  }
   if (error) process.stderr.write(`tui-cam: ${error}\n`);
   process.exit(error ? 1 : 0);
 }

@@ -1,17 +1,35 @@
+import { FrameHistory } from "../ascii/history.ts";
 import { Renderable, RGBA, type OptimizedBuffer, type RenderContext, type RenderableOptions } from "@opentui/core";
 import type { ProcessedFrame } from "../pipeline/shader-pipeline.ts";
-import { CellRenderer } from "../ascii/render.ts";
+import { CellRenderer, type StyledFrame } from "../ascii/render.ts";
 import { LABELS, shortcuts, type Preset } from "../ascii/presets.ts";
 
+const red = RGBA.fromHex("#c31434");
 const accent = RGBA.fromHex("#00ff88");
 const white = RGBA.fromHex("#eeeeff");
 const dark = RGBA.fromHex("#17172b");
 
 export class AsciiViewport extends Renderable {
   private currentFrame?: ProcessedFrame;
+  readonly history = new FrameHistory();
   private main = new CellRenderer();
   private previews = shortcuts.map(() => new CellRenderer());
   private time = 0;
+  private displayed?: StyledFrame;
+  recordingSince?: number;
+  private notice = "";
+  private noticeUntil = 0;
+
+  get snapshot(): StyledFrame | undefined {
+    return this.gallery ? undefined : this.displayed;
+  }
+
+  notify(message: string): void {
+    this.notice = message.replace(/[\x00-\x1f\x7f]/g, " ");
+    this.noticeUntil = performance.now() + 3500;
+    this.requestRender();
+  }
+
   color: boolean;
   supersample = false;
   ramp = " .:-=+*#%@";
@@ -29,12 +47,28 @@ export class AsciiViewport extends Renderable {
   }
 
   protected override renderSelf(buffer: OptimizedBuffer): void {
+    this.displayed = undefined;
+    this.drawPreview(buffer);
+    if (this.displayed) this.history.add(this.displayed, performance.now());
+    else this.history.clear();
+    if (performance.now() < this.noticeUntil && this.height > 0) {
+      buffer.drawText(this.notice.slice(0, this.width), this.x, this.y + this.height - 1, accent, dark);
+    }
+    if (this.recordingSince !== undefined && this.height > 0) {
+      const seconds = Math.floor((performance.now() - this.recordingSince) / 1000);
+      const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
+      const label = `REC ${minutes}:${String(seconds % 60).padStart(2, "0")}`.slice(0, this.width);
+      buffer.drawText(label, this.x + this.width - label.length, this.y, white, red);
+    }
+  }
+
+  private drawPreview(buffer: OptimizedBuffer): void {
     const frame = this.currentFrame;
     if (!frame) return;
     const w = Math.min(this.width, buffer.width - this.x);
     const h = Math.min(this.height, buffer.height - this.y);
     if (!this.gallery) {
-      this.main.draw(buffer, frame, this, this.x, this.y, w, h, this.time);
+      this.displayed = this.main.draw(buffer, frame, this, this.x, this.y, w, h, this.time);
       return;
     }
     const across = w < 65 && h >= 15 ? 2 : 5;

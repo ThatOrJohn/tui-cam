@@ -4,6 +4,11 @@ export type Action =
   | "toggle-fullscreen"
   | "toggle-gallery"
   | `preset-${Preset}`
+  | "copy-text"
+  | "toggle-video"
+  | "save-gif"
+  | "save-png"
+  | "save-text"
   | "toggle-pause"
   | "cycle-effect"
   | "cycle-ramp"
@@ -23,6 +28,11 @@ export const KEY_BINDINGS: KeyBinding[] = [
   { key: "f", action: "toggle-fullscreen", label: "Toggle fullscreen" },
   { key: "tab", action: "toggle-gallery", label: "Live preset gallery" },
   { key: "c", action: "preset-classic", label: "Classic view" },
+  { key: "v", action: "toggle-video", label: "Start/stop MP4" },
+  { key: "g", action: "save-gif", label: "Save last 5s as GIF" },
+  { key: "i", action: "save-png", label: "Save PNG snapshot" },
+  { key: "t", action: "save-text", label: "Save text file" },
+  { key: "y", action: "copy-text", label: "Copy text" },
   { key: "space", action: "toggle-pause", label: "Pause/Resume" },
   { key: "e", action: "cycle-effect", label: "Cycle effect" },
   { key: "r", action: "cycle-ramp", label: "Cycle ramp" },

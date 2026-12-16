@@ -5,6 +5,7 @@ import type { RampName } from "./ascii/ramps.ts";
 export interface AppConfig {
   preset: Preset;
   fullscreen: boolean;
+  gifSeconds?: number;
   autoExposure: boolean;
   mock: boolean;
   mockPattern: string;
@@ -33,6 +34,11 @@ export function parseConfig(args = Bun.argv.slice(2)): AppConfig {
     return args.includes(`--${name}`);
   }
 
+  const gifSeconds = hasFlag("gif") ? Number(getArg("gif")) : undefined;
+  if (gifSeconds !== undefined && (!Number.isInteger(gifSeconds) || gifSeconds < 1 || gifSeconds > 5)) {
+    throw new Error("Expected --gif followed by 1 to 5 whole seconds");
+  }
+
   const cameraFps = hasFlag("camera-fps") ? Number(getArg("camera-fps")) : 30;
   if (!Number.isFinite(cameraFps) || cameraFps <= 0) {
     throw new Error("Expected a positive --camera-fps value");
@@ -51,7 +57,7 @@ export function parseConfig(args = Bun.argv.slice(2)): AppConfig {
   if (!getRampNames().includes(ramp)) throw new Error("Unknown character ramp");
 
   return {
-    preset, ramp,
+    preset, ramp, gifSeconds,
     fullscreen: hasFlag("fullscreen"),
     autoExposure: !hasFlag("no-auto-exposure"),
     mock: hasFlag("mock"),

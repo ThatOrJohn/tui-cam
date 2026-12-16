@@ -94,3 +94,18 @@ test("OpenTUI renders ramps, ten distinct styles, gallery, fullscreen and resize
     expect(app.viewport.preset).toBe("classic");
   } finally { app.destroy(); }
 });
+
+test("the preview uses both packed colors from the exported half-block grid", () => {
+  const buffer = OptimizedBuffer.create(3, 2, "wcwidth");
+  try {
+    const cells = new CellRenderer().draw(buffer,
+      { width: 1, height: 2, luminance: new Float32Array([0, 1]) },
+      { ...style, preset: "gameboy" }, 1, 1, 1, 1, 0)!;
+    expect(cells.glyphs[0]).toBe(0x2580);
+    expect(cells.foreground[0]).toBe(0x0f380f);
+    expect(cells.background[0]).toBe(0x9bbc0f);
+    expect(buffer.buffers.char[4]).toBe(cells.glyphs[0]!);
+    expect(buffer.buffers.fg.slice(16, 20)).toEqual(new Float32Array([15 / 255, 56 / 255, 15 / 255, 1]));
+    expect(buffer.buffers.bg.slice(16, 20)).toEqual(new Float32Array([155 / 255, 188 / 255, 15 / 255, 1]));
+  } finally { buffer.destroy(); }
+});

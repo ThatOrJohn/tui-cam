@@ -21,15 +21,15 @@ The milestones below are proposals. Unchecked items, command examples and shortc
 
 ## v1.1 · Capture and share
 
-- [ ] Extract a reusable grid of glyphs and foreground/background colors from [CellRenderer](../src/ascii/render.ts). Make the terminal and export paths consume the same styled frame. Keep help, status and gallery labels out of exports.
-- [ ] Save a PNG of the current image, including a paused frame. Verify color, aspect ratio, half-blocks and Braille against the preview.
-- [ ] Copy plain Unicode art to the clipboard and support text export with line breaks and spacing intact.
-- [ ] Save the preceding five seconds as a looping GIF using bounded in-memory history. Preserve the actual animation timing and handle shorter sessions. Add timed capture from the CLI, for example `tui-cam --preset matrix --gif 5`.
-- [ ] Start and stop MP4 recording with a visible indicator. Finalize the file on stop or normal quit.
+- [x] Extract a reusable grid of glyphs and foreground/background colors from [CellRenderer](../src/ascii/render.ts). Make the terminal and export paths consume the same styled frame. Keep help, status and gallery labels out of exports.
+- [x] Press I to save a PNG of the current image, including a paused frame. Verify color, aspect ratio, half-blocks and Braille against the preview.
+- [x] Copy plain Unicode art with Y and save text with T, preserving line breaks and spacing.
+- [x] Press G to save the preceding five seconds as a looping GIF using bounded in-memory history. Preserve the actual animation timing and handle shorter sessions. Add timed capture from the CLI, for example `tui-cam --preset matrix --gif 5`.
+- [x] Start and stop MP4 recording with V and show a red elapsed-time indicator. Finalize the file on stop or normal quit.
 - [ ] Add a countdown and combine four snapshots into a photo booth strip.
-- [ ] Show the saved path or a useful error. Avoid overwriting existing files and test export failures without interrupting the preview.
+- [ ] Show the saved path or a useful error for every export format. Avoid overwriting existing files and test export failures without interrupting the preview. Text, PNG, GIF and MP4 exports now cover these cases.
 
-**Controls to resolve.** C already returns to Classic. Keep that binding and choose a free key for snapshots. The proposed shortcuts are G for GIF, V for video, Y for clipboard and B for photo booth. Update help and the README when the bindings ship.
+**Controls to resolve.** C returns to Classic and I saves a PNG snapshot. G saves a looping GIF. V toggles MP4 recording. B is proposed for photo booth. Update help and the README when the bindings ship.
 
 ## v1.2 · More input sources
 

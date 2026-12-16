@@ -30,12 +30,12 @@ Built with [OpenTUI](https://opentui.com) and [Bun](https://bun.sh).
 
 ## Roadmap
 
-Next up is saving the current frame as a PNG and the last five seconds as a GIF. The [roadmap](docs/ROADMAP.md) tracks remaining v1.0 checks, capture and export, new inputs, custom presets and OBS integration.
+MP4 recording, looping GIFs, PNG snapshots and Unicode text exports are available now. The [roadmap](docs/ROADMAP.md) tracks remaining v1.0 checks, capture and export, new inputs, custom presets and OBS integration.
 
 ## Requirements
 
 - [Bun](https://bun.sh) v1.3+ — The JavaScript runtime that's fast enough to make this nonsense work
-- [ffmpeg](https://ffmpeg.org/) — For live webcam capture (not needed for `--mock` mode)
+- [ffmpeg](https://ffmpeg.org/) — For live webcam capture and MP4 recording. Recording requires the libx264 encoder, even with `--mock`.
 - **macOS** (currently uses AVFoundation for camera access)
 - A terminal that supports Unicode half-block characters (most modern terminals do)
 - A webcam (or the willingness to use `--mock` mode and pretend)
@@ -93,6 +93,7 @@ The renderer assumes cells twice as tall as they are wide. It fills the availabl
 | Flag                 | Description                                                                      | Default       |
 | -------------------- | -------------------------------------------------------------------------------- | ------------- |
 | `--preset <name>` | Start in a style from the table above or Classic | `classic` |
+| `--gif <seconds>` | Save a looping GIF and exit after 1–5 whole seconds of preview | off |
 | `--fullscreen` | Use the whole terminal without the status bar | off |
 | `--no-auto-exposure` | Disable brightness correction for live input | correction on |
 | `--mock`             | Use mock camera with test patterns                                               | off           |
@@ -133,6 +134,11 @@ bun run start --camera 1
 | `1–9`, `0` | Select preset |
 | `C` | Return to Classic |
 | `F` | Toggle fullscreen |
+| `V` | Start or stop MP4 recording |
+| `G` | Save the last five seconds as a looping GIF |
+| `I` | Save a PNG snapshot |
+| `T` | Save Unicode art as a text file |
+| `Y` | Copy Unicode art to the macOS clipboard |
 | `Space` | Pause / Resume            |
 | `E`     | Cycle effect              |
 | `R`     | Cycle character ramp      |
@@ -141,6 +147,44 @@ bun run start --camera 1
 | `P`     | Cycle pattern (mock mode) |
 | `H`     | Toggle help overlay       |
 | `Q`     | Quit                      |
+
+### Record an MP4
+
+Select a preset and press **V**. A red **REC** timer appears at the top right, including in fullscreen. Press **V** again to finish and see the filename. **Q** or **Ctrl+C** also finishes the recording before exit. The app saves a timestamped `tui-cam-*.mp4` in the current directory without replacing existing files.
+
+The silent H.264 video includes preset changes and effects. **Space** holds the image while recording continues. The gallery holds the last single-preset frame until you return. The timer, controls and messages stay out of the video.
+
+The first frame sets the video size, up to 1280 × 720. Resizing preserves proportions with black bars as needed. Recording uses the terminal frame rate up to 30 fps. Set `FFMPEG_PATH` to an FFmpeg executable with libx264 if your default installation lacks it.
+
+### Save a looping GIF
+
+Press **G** to save the last five seconds of the preview. If you just started, you get the available footage. The preview keeps running while the GIF encodes. A message shows the timestamped `tui-cam-*.gif` filename in the current directory. Pressing **Q** during a save waits for it to finish.
+
+For timed capture, choose 1–5 whole seconds. The timer starts with the first visible frame. The app saves the GIF, prints its path and exits.
+
+```bash
+# Live webcam
+bun run start --preset matrix --gif 5
+
+# Moving test pattern without a webcam
+bun run start --mock --pattern sinewave --preset thermal --gif 5
+```
+
+You can switch presets mid-clip. Pausing holds the image while time continues. Opening the gallery, resizing the preview or toggling fullscreen starts a fresh history and resets timed capture. Controls and notifications stay out of the GIF.
+
+The app keeps up to five seconds of styled cells in memory, with a 16 MiB limit for the cell data. It samples at most once every 80 ms and uses the actual elapsed time between samples. GIFs fit within 800 × 600 pixels and loop indefinitely.
+
+### Save a PNG snapshot
+
+Press **I** during live preview or after pausing with **Space**. Choose a preset first if the gallery is open. A brief message shows the saved filename or an error. Snapshots use timestamped `tui-cam-*.png` names in the current directory and never overwrite an existing file.
+
+Each preview cell becomes 12 × 24 pixels, preserving the crop and colors without the status bar or messages. An 80 × 24 terminal with the status bar visible produces a 960 × 552 image. PNGs use Menlo for text, so letter shapes can differ from your terminal font. Blocks and Braille dots are drawn directly.
+
+### Export a frame as text
+
+Press **Space** to freeze a frame or export while the preview is live. **T** saves a timestamped `tui-cam-*.txt` file in the current directory without replacing existing files. **Y** copies the same text using macOS `pbcopy`. In the gallery, select a preset first.
+
+Both shortcuts preserve spaces and line breaks and omit controls and colors. Paste into a monospaced editor with wrapping off. Try Classic or Braille for detail. Thermal, Game Boy and CRT use color to distinguish identical half-block glyphs, so plain text shows a grid of `▀`.
 
 ## Can I use this as my video feed in a meeting app (e.g., Zoom)?
 

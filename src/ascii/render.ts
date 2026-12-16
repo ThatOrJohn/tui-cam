@@ -6,7 +6,7 @@ const greens = [0x0f380f, 0x306230, 0x8bac0f, 0x9bbc0f];
 const heat = [0x08062b, 0x311289, 0x92278f, 0xed3556, 0xff922c, 0xffe55e, 0xfffedd];
 const code = "const frame = await camera.read(); if (frame) { render(frame.data); } return pixels.map(x => x * gain); ";
 const rain = "01:<>/{}+*XYZ789ABCDEF";
-const dots = [1, 8, 2, 16, 4, 32, 64, 128];
+export const brailleBits = [1, 8, 2, 16, 4, 32, 64, 128];
 const dither = [0, 4, 2, 6, 3, 7, 1, 5];
 
 function rgb(r: number, g: number, b: number) {
@@ -43,7 +43,35 @@ export interface Style {
   supersample: boolean;
 }
 
+export class StyledFrame {
+  readonly glyphs: Uint32Array;
+  readonly foreground: Uint32Array;
+  readonly background: Uint32Array;
+
+  constructor(readonly cols: number, readonly rows: number) {
+    this.glyphs = new Uint32Array(cols * rows);
+    // Packed 0xRRGGBB colors, one pair per cell in row-major order.
+    this.foreground = new Uint32Array(cols * rows);
+    this.background = new Uint32Array(cols * rows);
+  }
+}
+
+export function drawCells(buffer: OptimizedBuffer, cells: StyledFrame, left: number, top: number) {
+  const { char, fg, bg } = buffer.buffers;
+  const { cols, rows, glyphs, foreground, background } = cells;
+  for (let y = 0; y < rows; y++) {
+    const start = (top + y) * buffer.width + left;
+    for (let x = 0; x < cols; x++) {
+      const i = y * cols + x;
+      char[start + x] = glyphs[i]!;
+      paint(fg, (start + x) * 4, foreground[i]!);
+      paint(bg, (start + x) * 4, background[i]!);
+    }
+  }
+}
+
 export class CellRenderer {
+  private cells = new StyledFrame(0, 0);
   private light = new Float32Array(0);
   private trails = new Float32Array(0);
   private previous = "";
@@ -52,6 +80,16 @@ export class CellRenderer {
   draw(buffer: OptimizedBuffer, frame: ProcessedFrame, style: Style,
        left: number, top: number, cols: number, rows: number, time: number) {
     if (cols < 1 || rows < 1) return;
+    const cells = this.render(frame, style, cols, rows, time);
+    drawCells(buffer, cells, left, top);
+    return cells;
+  }
+
+  // The returned grid is reused on the next render. Snapshot before async work.
+  render(frame: ProcessedFrame, style: Style, cols: number, rows: number, time: number) {
+    if (this.cells.cols !== cols || this.cells.rows !== rows) {
+      this.cells = new StyledFrame(cols, rows);
+    }
     const { preset, ramp, color, supersample } = style;
     const { luminance, width, height, color: rgba } = frame;
     const area = crop(width, height, cols, rows);
@@ -68,7 +106,7 @@ export class CellRenderer {
     const decay = Math.exp((this.lastTime - time) / (preset === "ghost" ? 520 : 115));
     this.lastTime = time;
     const tick = Math.floor(time / 90);
-    const { char, fg, bg } = buffer.buffers;
+    const { glyphs, foreground, background } = this.cells;
     const sample = (x: number, y: number, dx: number, dy: number) => {
       if (!supersample) return luminance[pixel(x, y)]!;
       return (luminance[pixel(x - dx, y - dy)]! + luminance[pixel(x + dx, y - dy)]! +
@@ -87,7 +125,6 @@ export class CellRenderer {
       const band = Math.sin(Math.floor(y / 2) * 37 + tick * 13);
       for (let x = 0; x < cols; x++) {
         const i = y * cols + x;
-        const dest = (top + y) * buffer.width + left + x;
         const l = light[i]!;
         let glyph = ramp.charCodeAt(Math.round(l * (ramp.length - 1)));
         let ink = 0xffffff;
@@ -167,17 +204,18 @@ export class CellRenderer {
             glyph = 0x2800;
             for (let j = 0; j < 8; j++) {
               const dot = sample(x + (j % 2 + .5) / 2, y + ((j >> 1) + .5) / 4, .125, .0625);
-              if (dot * 8 > dither[j]! + .5) glyph |= dots[j]!;
+              if (dot * 8 > dither[j]! + .5) glyph |= brailleBits[j]!;
             }
             ink = 0xe0eeff;
             paper = 0x080d1a;
             break;
         }
-        char[dest] = glyph;
-        paint(fg, dest * 4, ink);
-        paint(bg, dest * 4, paper);
+        glyphs[i] = glyph;
+        foreground[i] = ink;
+        background[i] = paper;
       }
     }
+    return this.cells;
   }
 }
 
