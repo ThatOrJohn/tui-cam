@@ -64,9 +64,9 @@ export function cpuContrast(frame: Frame, amount = 1.5, out?: Uint8ClampedArray)
   // Precompute: ((v/255 - 0.5) * amount + 0.5) * 255 = v * amount + (0.5 - 0.5*amount) * 255
   const offset = (0.5 - 0.5 * amount) * 255;
   for (let i = 0; i < data.length; i += 4) {
-    buf[i] = Math.min(255, Math.max(0, data[i] * amount + offset));
-    buf[i + 1] = Math.min(255, Math.max(0, data[i + 1] * amount + offset));
-    buf[i + 2] = Math.min(255, Math.max(0, data[i + 2] * amount + offset));
+    buf[i] = Math.min(255, Math.max(0, data[i]! * amount + offset));
+    buf[i + 1] = Math.min(255, Math.max(0, data[i + 1]! * amount + offset));
+    buf[i + 2] = Math.min(255, Math.max(0, data[i + 2]! * amount + offset));
     buf[i + 3] = data[i + 3]!;
   }
   return { width, height, data: buf, timestamp: frame.timestamp };

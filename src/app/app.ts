@@ -4,6 +4,7 @@ import {
   BoxRenderable,
   RGBA,
 } from "@opentui/core";
+import type { Preset } from "../ascii/presets.ts";
 import type { KeyEvent } from "@opentui/core";
 import { AsciiViewport } from "./viewport.ts";
 import { StatusBar, type StatusInfo } from "./status-bar.ts";
@@ -32,8 +33,8 @@ export class TuiCamApp {
     this.color = options.color ?? false;
   }
 
-  async initialize(): Promise<void> {
-    this.renderer = await createCliRenderer({
+  async initialize(renderer?: CliRenderer): Promise<void> {
+    this.renderer = renderer ?? await createCliRenderer({
       targetFps: this.targetFps,
       exitOnCtrlC: true,
       useMouse: false,
@@ -80,7 +81,14 @@ export class TuiCamApp {
 
     const action = getAction(key.name);
     if (action) {
-      if (action === "toggle-help") {
+      if (action === "toggle-fullscreen") {
+        this.statusBar.visible = !this.statusBar.visible;
+      } else if (action === "toggle-gallery") {
+        this.viewport.gallery = !this.viewport.gallery;
+      } else if (action.startsWith("preset-")) {
+        this.viewport.preset = action.slice(7) as Preset;
+        this.viewport.gallery = false;
+      } else if (action === "toggle-help") {
         this.toggleHelp();
       } else {
         this.onAction(action);
@@ -111,7 +119,6 @@ export class TuiCamApp {
         const x = this.helpOverlay!.x + 2;
         let y = this.helpOverlay!.y + 1;
         const fg = RGBA.fromHex("#ffffff");
-        const accent = RGBA.fromHex("#00ff88");
         const bg = RGBA.fromHex("#1a1a2e");
 
         for (const binding of KEY_BINDINGS) {
@@ -119,6 +126,7 @@ export class TuiCamApp {
           buffer.drawText(`  ${keyLabel.padEnd(8)} ${binding.label}`, x, y, fg, bg);
           y++;
         }
+        buffer.drawText("  1-9, 0   Select preset", x, y, fg, bg);
       };
       this.renderer.root.add(this.helpOverlay);
     }
@@ -129,8 +137,8 @@ export class TuiCamApp {
     }
   }
 
-  updateFrame(frame: ProcessedFrame): void {
-    this.viewport.updateFrame(frame);
+  updateFrame(frame: ProcessedFrame, time: number): void {
+    this.viewport.updateFrame(frame, time);
   }
 
   updateStatus(info: Partial<StatusInfo>): void {

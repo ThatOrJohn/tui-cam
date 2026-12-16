@@ -1,9 +1,15 @@
+import { PRESETS, type Preset } from "./ascii/presets.ts";
+import { getRampNames } from "./ascii/ramps.ts";
 import type { RampName } from "./ascii/ramps.ts";
 
 export interface AppConfig {
+  preset: Preset;
+  fullscreen: boolean;
+  autoExposure: boolean;
   mock: boolean;
   mockPattern: string;
   fps: number;
+  cameraFps: number;
   width?: number;
   height?: number;
   effect: string;
@@ -15,8 +21,7 @@ export interface AppConfig {
   debug: boolean;
 }
 
-export function parseConfig(): AppConfig {
-  const args = Bun.argv.slice(2);
+export function parseConfig(args = Bun.argv.slice(2)): AppConfig {
 
   function getArg(name: string): string | undefined {
     const idx = args.indexOf(`--${name}`);
@@ -28,28 +33,38 @@ export function parseConfig(): AppConfig {
     return args.includes(`--${name}`);
   }
 
-  const resolution = getArg("resolution");
-  let width: number | undefined;
-  let height: number | undefined;
-  if (resolution) {
-    const parts = resolution.split("x");
-    if (parts.length === 2) {
-      width = parseInt(parts[0]!, 10);
-      height = parseInt(parts[1]!, 10);
-    }
+  const cameraFps = hasFlag("camera-fps") ? Number(getArg("camera-fps")) : 30;
+  if (!Number.isFinite(cameraFps) || cameraFps <= 0) {
+    throw new Error("Expected a positive --camera-fps value");
   }
 
+  const resolution = getArg("resolution");
+  const [width, height] = resolution?.split("x").map(Number) ?? [];
+  if (hasFlag("resolution") && (!resolution?.match(/^\d+x\d+$/) || !width || !height || width * height > 8294400)) {
+    throw new Error("Expected --resolution WxH (up to 8 megapixels)");
+  }
+  const preset = (hasFlag("preset") ? getArg("preset") : "classic") as Preset;
+  if (preset !== "classic" && !PRESETS.some(name => name === preset)) {
+    throw new Error(`Expected --preset classic, ${PRESETS.join(", ")}`);
+  }
+  const ramp = (getArg("ramp") || "standard") as RampName;
+  if (!getRampNames().includes(ramp)) throw new Error("Unknown character ramp");
+
   return {
+    preset, ramp,
+    fullscreen: hasFlag("fullscreen"),
+    autoExposure: !hasFlag("no-auto-exposure"),
     mock: hasFlag("mock"),
     mockPattern: getArg("pattern") || "gradient",
+    cameraFps,
     fps: parseInt(getArg("fps") || "24", 10),
     width,
     height,
     effect: getArg("effect") || "none",
-    gpu: !hasFlag("no-gpu"), // Default to GPU, disable with --no-gpu
+    // The experimental WebGPU probe can crash on macOS. Frames use CPU either way.
+    gpu: hasFlag("gpu") && !hasFlag("no-gpu"),
     mirror: hasFlag("mirror"),
     color: hasFlag("color"),
-    ramp: (getArg("ramp") as RampName) || "standard",
     cameraIndex: getArg("camera") || "0",
     debug: hasFlag("debug"),
   };

@@ -1,3 +1,6 @@
+import { Exposure } from "./pipeline/exposure.ts";
+import { LABELS } from "./ascii/presets.ts";
+import type { Frame } from "./camera/types.ts";
 import { parseConfig } from "./config.ts";
 import { MockCamera, getNextPattern, type PatternName } from "./camera/mock-camera.ts";
 import { FfmpegCamera } from "./camera/ffmpeg-camera.ts";
@@ -67,21 +70,22 @@ async function main() {
   // Initialize app (creates renderer)
   await app.initialize();
 
-  // Determine output resolution from terminal size
-  const termCols = process.stdout.columns || 80;
-  const termRows = process.stdout.rows || 24;
-  const outWidth = config.width || termCols;
-  // drawGrayscaleBuffer uses half-blocks, so pixel height = 2 * cell rows
-  // but color mode (ANSI patterns) uses 1 pixel per cell
-  // Status bar takes 1 row
-  const outHeight = config.height || (termRows - 1) * (config.color ? 1 : 2);
+  app.viewport.preset = config.preset;
+  app.statusBar.visible = !config.fullscreen;
 
-  // Create camera at the OUTPUT resolution so ffmpeg scales for us,
-  // keeping pipe throughput low and avoiding CPU downscale
+  // Keep source pixels independent of terminal size for resize and 2x4 Braille.
+  const outWidth = config.width ?? 640;
+  const outHeight = config.height ?? 360;
+  const exposure = new Exposure();
+  let input: Frame | undefined;
+  let previousEffect: EffectName | undefined;
+  let previousMirror = mirror;
+  let elapsed = 0;
+
   if (config.mock) {
     camera = new MockCamera(outWidth, outHeight, config.fps, config.mockPattern as PatternName);
   } else {
-    camera = new FfmpegCamera(outWidth, outHeight, config.fps, config.cameraIndex);
+    camera = new FfmpegCamera(outWidth, outHeight, config.fps, config.cameraIndex, config.cameraFps);
   }
 
   // Create pipeline — input and output dimensions now match
@@ -103,6 +107,7 @@ async function main() {
 
   // Pre-allocate status object — mutate in place instead of creating new objects each frame
   const status = {
+    preset: LABELS[config.preset],
     paused: false,
     fps: 0,
     targetFps: config.fps,
@@ -125,6 +130,12 @@ async function main() {
     processing = true;
 
     try {
+      if (camera instanceof FfmpegCamera && !camera.isRunning()) {
+        const error = camera.lastError.trim() || "FFmpeg stopped. Check the camera and FFMPEG_PATH.";
+        // Restore the terminal after OpenTUI finishes this render pass.
+        setImmediate(() => cleanup(error));
+        return;
+      }
       // Update volatile status fields
       status.fps = currentFps;
       status.frameTimeMs = lastFrameTime;
@@ -133,31 +144,23 @@ async function main() {
       status.supersample = supersample;
       status.ramp = mapper.getRampName();
 
-      if (paused) {
-        status.paused = true;
-        if (config.mock) status.source = `mock:${(camera as MockCamera).pattern}`;
-        app.updateStatus(status);
-        return;
-      }
-      status.paused = false;
-
+      status.preset = app.viewport.gallery ? "Gallery" : LABELS[app.viewport.preset];
+      status.paused = paused;
       const frameStart = performance.now();
-
-      // Get frame from camera — skip if same frame as last time
-      const frame = camera.getFrame();
-      if (!frame) return;
-      if (frame.timestamp === lastFrameTimestamp) {
-        if (config.mock) status.source = `mock:${(camera as MockCamera).pattern}`;
+      const frame = paused && input ? null : camera.getFrame();
+      const fresh = frame && frame.timestamp !== lastFrameTimestamp;
+      if (fresh) {
+        elapsed += lastFrameTimestamp < 0 ? 0 : Math.min(100, frame.timestamp - lastFrameTimestamp);
+        lastFrameTimestamp = frame.timestamp;
+        input = exposure.apply(frame, config.autoExposure && !config.mock);
+      }
+      if (!input || (!fresh && currentEffect === previousEffect && previousMirror === mirror)) {
         app.updateStatus(status);
         return;
       }
-      lastFrameTimestamp = frame.timestamp;
-
-      // Process through pipeline
-      const processed = pipeline.processFrame(frame, currentEffect, mirror);
-
-      // Update viewport with processed frame
-      app.updateFrame(processed);
+      previousEffect = currentEffect;
+      previousMirror = mirror;
+      app.updateFrame(pipeline.processFrame(input, currentEffect, mirror), elapsed);
 
       // Track FPS
       frameCount++;
@@ -192,18 +195,18 @@ async function main() {
   app.start();
 }
 
-function cleanup() {
-  camera.stop();
+function cleanup(error?: string) {
+  camera?.stop();
   if (pipeline) pipeline.destroy();
-  app.destroy();
-  process.exit(0);
+  app.renderer?.destroy();
+  if (error) process.stderr.write(`tui-cam: ${error}\n`);
+  process.exit(error ? 1 : 0);
 }
 
 // Handle signals
-process.on("SIGINT", cleanup);
-process.on("SIGTERM", cleanup);
+process.on("SIGINT", () => cleanup());
+process.on("SIGTERM", () => cleanup());
 
 main().catch((err) => {
-  console.error("Fatal error:", err);
-  cleanup();
+  cleanup(String(err));
 });

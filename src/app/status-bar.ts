@@ -4,6 +4,7 @@ import type { OptimizedBuffer } from "@opentui/core";
 import type { RenderContext } from "@opentui/core";
 
 export interface StatusInfo {
+  preset: string;
   fps: number;
   targetFps: number;
   width: number;
@@ -33,6 +34,7 @@ export class StatusBar extends Renderable {
     this.fgColor = RGBA.fromHex("#aaaaaa");
     this.accentColor = RGBA.fromHex("#00ff88");
     this.info = {
+      preset: "Classic",
       fps: 0,
       targetFps: 24,
       width: 0,
@@ -57,12 +59,15 @@ export class StatusBar extends Renderable {
     const parts: string[] = [];
 
     parts.push("TUI-CAM");
-    parts.push(info.isGpu ? "[GPU]" : "[CPU]");
+    parts.push(info.preset);
     parts.push(info.paused ? "⏸" : "▶");
     parts.push(`${info.width}x${info.height}`);
     parts.push(`${info.fps}fps`);
     parts.push(info.effect);
-    parts.push(info.ramp);
+    if (["Classic", "Ghost", "Glitch"].includes(info.preset)) parts.push(info.ramp);
+    if (info.mirror) parts.push("mirror");
+    if (info.supersample) parts.push("SS");
+    parts.push(info.isGpu ? "GPU" : "CPU");
 
     if (info.debugInfo) {
       parts.push(`{${info.debugInfo}}`);
@@ -85,10 +90,10 @@ export class StatusBar extends Renderable {
     }
 
     // Draw text
-    buffer.drawText(this.cachedText, this._x, this._y, this.fgColor, bgColor);
+    buffer.drawText(this.cachedText.slice(0, w), this._x, this._y, this.fgColor, bgColor);
 
     // Draw keybind hint on the right
-    const hint = " [h]elp [q]uit ";
+    const hint = w >= this.cachedText.length + 42 ? " [Tab] styles [f] full [h] help [q] quit " : " Tab styles  F full  H ";
     const hintX = this._x + w - hint.length;
     if (hintX > this._x + this.cachedText.length) {
       buffer.drawText(hint, hintX, this._y, this.accentColor, bgColor);

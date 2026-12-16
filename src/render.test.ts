@@ -1,0 +1,96 @@
+import { expect, test } from "bun:test";
+import { OptimizedBuffer } from "@opentui/core";
+import { createTestRenderer } from "@opentui/core/testing";
+import { TuiCamApp } from "./app/app.ts";
+import { CellRenderer, crop, type Style } from "./ascii/render.ts";
+import { shortcuts } from "./ascii/presets.ts";
+import { Exposure } from "./pipeline/exposure.ts";
+import { parseConfig } from "./config.ts";
+
+test("CLI selects presets and validates input", () => {
+  expect(parseConfig(["--preset", "crt", "--fullscreen", "--no-auto-exposure"]))
+    .toMatchObject({ preset: "crt", fullscreen: true, autoExposure: false });
+  expect(() => parseConfig(["--preset", "xyz"])).toThrow();
+  expect(() => parseConfig(["--resolution", "0x10"])).toThrow();
+});
+
+test("crop respects 1:2 cells and centers both wide and tall sources", () => {
+  expect(crop(640, 360, 80, 20)).toEqual({ step: 8, left: 0, top: 20 });
+  expect(crop(640, 360, 40, 40)).toEqual({ step: 4.5, left: 230, top: 0 });
+});
+
+test("exposure lifts dim frames without modifying camera buffers", () => {
+  const exposure = new Exposure();
+  const frame = { width: 1, height: 1, timestamp: 0, data: new Uint8ClampedArray([32, 32, 32, 255]) };
+  expect(exposure.apply(frame, true).data[0]).toBe(96);
+  expect(frame.data[0]).toBe(32);
+  expect(exposure.apply(frame, false).data[0]).toBe(32);
+});
+
+const style: Style = { preset: "classic", color: false, supersample: false, ramp: " .#" };
+
+test("all eight Braille dots are sampled independently", () => {
+  const buffer = OptimizedBuffer.create(1, 1, "wcwidth");
+  try {
+    const renderer = new CellRenderer();
+    for (const [i, mask] of [1, 8, 2, 16, 4, 32, 64, 128].entries()) {
+      const frame = { width: 2, height: 4, luminance: new Float32Array(8) };
+      frame.luminance[i] = 1;
+      renderer.draw(buffer, frame, { ...style, preset: "braille" }, 0, 0, 1, 1, 0);
+      expect(buffer.buffers.char[0]).toBe(0x2800 + mask);
+    }
+  } finally { buffer.destroy(); }
+});
+
+test("ghost persists on pause and fades with video time", () => {
+  const buffer = OptimizedBuffer.create(1, 1, "wcwidth");
+  try {
+    const renderer = new CellRenderer();
+    function draw(value: number, time: number) {
+      const frame = { width: 1, height: 1, luminance: new Float32Array([value]) };
+      renderer.draw(buffer, frame, { ...style, preset: "ghost" }, 0, 0, 1, 1, time);
+      return String.fromCharCode(buffer.buffers.char[0]!);
+    }
+    expect(draw(1, 0)).toBe("#");
+    expect(draw(0, 100)).toBe("#");
+    expect(draw(0, 100)).toBe("#");
+    expect(draw(0, 2000)).toBe(" ");
+  } finally { buffer.destroy(); }
+});
+
+test("OpenTUI renders ramps, ten distinct styles, gallery, fullscreen and resize", async () => {
+  const t = await createTestRenderer({ width: 90, height: 20 });
+  const app = new TuiCamApp({ targetFps: 24, onAction() {} });
+  try {
+    await app.initialize(t.renderer);
+    app.updateFrame({ width: 160, height: 80,
+      luminance: Float32Array.from({ length: 12800 }, (_, i) => (i % 160) / 159),
+    }, 100);
+    app.setRamp("ab");
+    await t.renderOnce();
+    expect(t.captureCharFrame().split("\n")[0]).toMatch(/^a+b+$/);
+    t.mockInput.pressKey("f");
+    await t.renderOnce();
+    expect(app.viewport.height).toBe(20);
+    expect(t.captureCharFrame()).not.toContain("TUI-CAM");
+    t.mockInput.pressKey("TAB");
+    await t.renderOnce();
+    expect(t.captureCharFrame()).toContain("9 Braille HD");
+    const results = new Set();
+    for (const { key, preset } of shortcuts) {
+      t.mockInput.pressKey(key);
+      await t.renderOnce();
+      expect(app.viewport.preset).toBe(preset);
+      expect(app.viewport.gallery).toBe(false);
+      results.add(JSON.stringify(t.captureSpans().lines));
+    }
+    expect(results.size).toBe(10);
+    t.resize(50, 16);
+    t.mockInput.pressKey("c");
+    t.mockInput.pressKey("f");
+    await t.renderOnce();
+    expect(app.getViewportSize()).toEqual({ width: 50, height: 15 });
+    expect(t.captureCharFrame()).toContain("TUI-CAM");
+    expect(app.viewport.preset).toBe("classic");
+  } finally { app.destroy(); }
+});

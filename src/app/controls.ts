@@ -1,4 +1,9 @@
+import { shortcuts, type Preset } from "../ascii/presets.ts";
+
 export type Action =
+  | "toggle-fullscreen"
+  | "toggle-gallery"
+  | `preset-${Preset}`
   | "toggle-pause"
   | "cycle-effect"
   | "cycle-ramp"
@@ -15,6 +20,9 @@ export interface KeyBinding {
 }
 
 export const KEY_BINDINGS: KeyBinding[] = [
+  { key: "f", action: "toggle-fullscreen", label: "Toggle fullscreen" },
+  { key: "tab", action: "toggle-gallery", label: "Live preset gallery" },
+  { key: "c", action: "preset-classic", label: "Classic view" },
   { key: "space", action: "toggle-pause", label: "Pause/Resume" },
   { key: "e", action: "cycle-effect", label: "Cycle effect" },
   { key: "r", action: "cycle-ramp", label: "Cycle ramp" },
@@ -32,4 +40,8 @@ for (const binding of KEY_BINDINGS) {
 
 export function getAction(keyName: string): Action | undefined {
   return keyToAction.get(keyName);
+}
+
+for (const { key, preset } of shortcuts) {
+  keyToAction.set(key, `preset-${preset}`);
 }

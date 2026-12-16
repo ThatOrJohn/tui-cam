@@ -1,110 +1,61 @@
-import { Renderable, type RenderableOptions } from "@opentui/core";
-import { RGBA } from "@opentui/core";
-import type { OptimizedBuffer } from "@opentui/core";
-import type { RenderContext } from "@opentui/core";
-import { ptr } from "bun:ffi";
+import { Renderable, RGBA, type OptimizedBuffer, type RenderContext, type RenderableOptions } from "@opentui/core";
 import type { ProcessedFrame } from "../pipeline/shader-pipeline.ts";
+import { CellRenderer } from "../ascii/render.ts";
+import { LABELS, shortcuts, type Preset } from "../ascii/presets.ts";
 
-export interface AsciiViewportOptions extends RenderableOptions {
-  fg?: RGBA;
-  bg?: RGBA;
-  supersample?: boolean;
-  color?: boolean;
-}
+const accent = RGBA.fromHex("#00ff88");
+const white = RGBA.fromHex("#eeeeff");
+const dark = RGBA.fromHex("#17172b");
 
 export class AsciiViewport extends Renderable {
-  private currentFrame: ProcessedFrame | null = null;
-  private fg: RGBA;
-  private bg: RGBA;
-  private _supersample = false;
-  private color = false;
-  private _ramp = " .:-=+*#%@"; // Default ramp
+  private currentFrame?: ProcessedFrame;
+  private main = new CellRenderer();
+  private previews = shortcuts.map(() => new CellRenderer());
+  private time = 0;
+  color: boolean;
+  supersample = false;
+  ramp = " .:-=+*#%@";
+  preset: Preset = "classic";
+  gallery = false;
 
-  constructor(ctx: RenderContext, options: AsciiViewportOptions = {}) {
+  constructor(ctx: RenderContext, options: RenderableOptions & { color?: boolean }) {
     super(ctx, { ...options, live: true });
-    this.fg = options.fg ?? RGBA.fromHex("#ffffff");
-    this.bg = options.bg ?? RGBA.fromHex("#000000");
-    this._supersample = options.supersample ?? false;
     this.color = options.color ?? false;
   }
 
-  set ramp(value: string) {
-    this._ramp = value;
-  }
-
-  get supersample(): boolean {
-    return this._supersample;
-  }
-
-  set supersample(value: boolean) {
-    this._supersample = value;
-  }
-
-  updateFrame(frame: ProcessedFrame): void {
+  updateFrame(frame: ProcessedFrame, time: number): void {
     this.currentFrame = frame;
+    this.time = time;
   }
 
   protected override renderSelf(buffer: OptimizedBuffer): void {
     const frame = this.currentFrame;
     if (!frame) return;
-
-    const { luminance, color, width: srcWidth, height: srcHeight } = frame;
-
-    if (this.color && color) {
-      const { char, fg } = buffer.buffers;
-      const ramp = this._ramp;
-      const maxRampIdx = ramp.length - 1;
-      
-      const targetWidth = Math.min(this.width, srcWidth);
-      const targetHeight = Math.min(this.height, srcHeight);
-
-      for (let y = 0; y < targetHeight; y++) {
-        const rowOff = y * srcWidth;
-        const destRowOff = (this._y + y) * buffer.width + this._x;
-        
-        for (let x = 0; x < targetWidth; x++) {
-          const idx = rowOff + x;
-          const destIdx = destRowOff + x;
-          
-          if (destIdx >= char.length) continue;
-
-          // Char mapping
-          const l = luminance[idx]!;
-          const rampIdx = Math.floor(l * maxRampIdx);
-          char[destIdx] = ramp.charCodeAt(Math.min(maxRampIdx, Math.max(0, rampIdx)));
-
-          // Color mapping (RGBA floats)
-          const cIdx = idx * 4;
-          const fgOff = destIdx * 4;
-          fg[fgOff] = color[cIdx]! / 255;     // R
-          fg[fgOff + 1] = color[cIdx + 1]! / 255; // G
-          fg[fgOff + 2] = color[cIdx + 2]! / 255; // B
-          fg[fgOff + 3] = 1.0;               // A
-        }
-      }
+    const w = Math.min(this.width, buffer.width - this.x);
+    const h = Math.min(this.height, buffer.height - this.y);
+    if (!this.gallery) {
+      this.main.draw(buffer, frame, this, this.x, this.y, w, h, this.time);
       return;
     }
-
-    if (this._supersample) {
-      buffer.drawGrayscaleBufferSupersampled(
-        this._x,
-        this._y,
-        luminance,
-        srcWidth,
-        srcHeight,
-        this.fg,
-        this.bg,
-      );
-    } else {
-      buffer.drawGrayscaleBuffer(
-        this._x,
-        this._y,
-        luminance,
-        srcWidth,
-        srcHeight,
-        this.fg,
-        this.bg,
-      );
+    const across = w < 65 && h >= 15 ? 2 : 5;
+    const down = shortcuts.length / across;
+    if (w < across * 3 || h < down * 2) {
+      buffer.drawText("Enlarge terminal".slice(0, w), this.x, this.y, white, dark);
+      return;
     }
+    shortcuts.forEach(({ key, preset }, i) => {
+      const col = i % across;
+      const row = Math.floor(i / across);
+      const x = Math.floor(col * w / across);
+      const y = Math.floor(row * h / down);
+      const width = Math.floor((col + 1) * w / across) - x;
+      const height = Math.floor((row + 1) * h / down) - y - 1;
+      this.previews[i]!.draw(buffer, frame, {
+        preset, ramp: this.ramp, color: false, supersample: this.supersample,
+      }, this.x + x, this.y + y, width, height, this.time);
+      const label = ` ${key} ${LABELS[preset]}`.padEnd(width).slice(0, width);
+      buffer.drawText(label, this.x + x, this.y + y + height,
+        this.preset === preset ? dark : white, this.preset === preset ? accent : dark);
+    });
   }
 }

@@ -1,6 +1,6 @@
 # tui-cam
 
-Real-time ASCII webcam viewer for the terminal. Captures video from your webcam (or generates test patterns) and renders it as ASCII art using Unicode half-block characters for high-resolution output.
+Real-time ASCII webcam viewer for the terminal. Captures video from your webcam (or generates test patterns) and renders it using character ramps, colored half-blocks or Braille dots.
 
 Built with [OpenTUI](https://opentui.com) and [Bun](https://bun.sh).
 
@@ -13,13 +13,14 @@ Built with [OpenTUI](https://opentui.com) and [Bun](https://bun.sh).
 ## Features
 
 - **Live webcam capture** via ffmpeg — your face, now in glorious monochrome blocks
-- **Real-time ASCII rendering** using Unicode half-block characters (2×vertical resolution because we're efficient like that)
+- **10 live presets** with a side-by-side gallery and fullscreen mode
+- **Adaptive exposure** for dim rooms and aspect-preserving center cropping on resize
 - **6 image effects**: edges (Sobel), posterize, contrast, invert, threshold, none
 - **5 character ramps**: standard, blocks, simple, detailed (70-char), braille dots
 - **Supersampled rendering** mode for when regular sampling isn't extra enough
 - **Mirror mode** — see yourself the way you see yourself in the mirror (confusing, we know)
 - **Built-in mock camera** with animated test patterns for development (or for pretending you have a webcam)
-- **GPU shader pipeline** (Three.js WebGPU) with automatic CPU fallback when your GPU is feeling shy
+- **CPU rendering** for all effects and presets
 - **Interactive controls** with on-screen help overlay
 - **Status bar** with FPS, resolution, effect, and pipeline info (so you know it's working hard)
 
@@ -38,7 +39,7 @@ Built with [OpenTUI](https://opentui.com) and [Bun](https://bun.sh).
 ## Install
 
 ```bash
-git clone https://github.com/anthropics/tui-cam.git
+git clone https://github.com/ThatOrJohn/tui-cam.git
 cd tui-cam
 bun install
 ```
@@ -57,19 +58,50 @@ bun run start
 bun run start:mock
 ```
 
+### Presets
+
+Try the gallery with a moving test pattern. Press **Tab** to compare all ten styles, then press a number to select one. **C** returns to Classic. **F** toggles the status bar so the image can fill the terminal.
+
+```bash
+bun run start --mock --pattern sinewave --preset thermal --no-gpu
+bun run start --preset matrix --fullscreen
+```
+
+| Key | Preset | CLI name | Look |
+| --- | --- | --- | --- |
+| 1 | Matrix | `matrix` | Falling green characters shaped by brightness |
+| 2 | Thermal | `thermal` | Violet to yellow false color |
+| 3 | Blueprint | `blueprint` | Cyan contours on a navy grid |
+| 4 | Game Boy | `gameboy` | Four shades of green |
+| 5 | CRT | `crt` | Amber scanlines and phosphor persistence |
+| 6 | Glitch | `glitch` | Displaced bands and split RGB channels |
+| 7 | Ghost | `ghost` | Fading violet motion trails |
+| 8 | Hacker | `hacker` | Scrolling source code |
+| 9 | Braille HD | `braille` | Eight independently sampled dots per cell |
+| 0 | Comic | `comic` | Ink outlines, halftones and flat color |
+
+Effects and mirroring apply before styling. Classic, Glitch and Ghost use the selected character ramp. Other presets supply their own glyphs. Space freezes both the image and animation while you compare styles.
+
+The renderer assumes cells twice as tall as they are wide. It fills the available space by cropping from the center, so resizing can trim edges. The status bar shows the source resolution. Use a true-color terminal and a font with Braille support for the full gallery.
+
 ### CLI options
 
 | Flag                 | Description                                                                      | Default       |
 | -------------------- | -------------------------------------------------------------------------------- | ------------- |
+| `--preset <name>` | Start in a style from the table above or Classic | `classic` |
+| `--fullscreen` | Use the whole terminal without the status bar | off |
+| `--no-auto-exposure` | Disable brightness correction for live input | correction on |
 | `--mock`             | Use mock camera with test patterns                                               | off           |
 | `--pattern <name>`   | Mock pattern: `gradient`, `checkerboard`, `sinewave`, `noise`, `bars`, `circle`  | `gradient`    |
-| `--fps <n>`          | Target frame rate                                                                | `24`          |
-| `--resolution <WxH>` | Override output resolution (e.g. `120x60`)                                       | terminal size |
+| `--fps <n>`          | Terminal frame rate                                                                | `24`          |
+| `--camera-fps <n>` | AVFoundation capture rate. Choose a rate listed by your camera. | `30` |
+| `--resolution <WxH>` | Set source resolution before terminal sampling | `640x360` |
 | `--effect <name>`    | Starting effect: `none`, `edges`, `posterize`, `contrast`, `invert`, `threshold` | `none`        |
 | `--ramp <name>`      | Character ramp: `standard`, `blocks`, `simple`, `detailed`, `dots`               | `standard`    |
 | `--mirror`           | Start with mirror mode on                                                        | off           |
-| `--color`            | Enable color mode (ANSI color patterns)                                          | off           |
-| `--no-gpu`           | Force CPU pipeline (disable GPU acceleration)                                    | off (GPU on)  |
+| `--color`            | Use source colors in Classic                                          | off           |
+| `--gpu` | Experimental WebGPU initialization. Can crash on macOS. | off |
+| `--no-gpu` | Skip WebGPU initialization even if `--gpu` is supplied | CPU by default |
 | `--camera <index>`   | Camera device index for ffmpeg                                                   | `0`           |
 | `--debug`            | Show debug stats in status bar                                                   | off           |
 
@@ -77,22 +109,26 @@ bun run start:mock
 
 ```bash
 # Webcam with edge detection
-bun run src/index.ts --effect edges
+bun run start --effect edges
 
 # Mock camera, block characters, mirrored
-bun run src/index.ts --mock --ramp blocks --mirror
+bun run start --mock --ramp blocks --mirror
 
 # Webcam at 30fps with detailed ramp
-bun run src/index.ts --fps 30 --ramp detailed
+bun run start --fps 30 --ramp detailed
 
 # Use a specific camera
-bun run src/index.ts --camera 1
+bun run start --camera 1
 ```
 
 ## Controls
 
 | Key     | Action                    |
 | ------- | ------------------------- |
+| `Tab` | Toggle live gallery |
+| `1–9`, `0` | Select preset |
+| `C` | Return to Classic |
+| `F` | Toggle fullscreen |
 | `Space` | Pause / Resume            |
 | `E`     | Cycle effect              |
 | `R`     | Cycle character ramp      |
@@ -161,7 +197,7 @@ This would skip the "capture terminal output" step but requires writing a virtua
 ```
 Webcam (ffmpeg) / Mock patterns
   ↓
-Raw RGBA frames (Uint8ClampedArray)
+Raw RGBA frames → stable copy and adaptive exposure (live only)
   ↓
 Shader Pipeline (GPU via Three.js WebGPU OR CPU fallback)
   ├─ GPU: bun-webgpu → Metal/Vulkan (currently falls back to CPU for frame processing)
@@ -169,24 +205,16 @@ Shader Pipeline (GPU via Three.js WebGPU OR CPU fallback)
   ↓
 Effect Processing (edges/Sobel, posterize, contrast, invert, threshold, none)
   ↓
-Luminance Extraction (Float32Array, Rec.709 coefficients)
+Luminance extraction (Float32Array)
   ↓
-ASCII Mapping (luminance → character ramp)
+Center crop → preset-specific sampling, characters and palettes
   ↓
-OpenTUI drawGrayscaleBuffer() → Terminal (ANSI escape sequences)
+OpenTUI cell buffers → Terminal (ANSI escape sequences)
 ```
 
 ### GPU Pipeline Status
 
-The GPU pipeline uses Three.js WebGPU via [bun-webgpu](https://github.com/xhryom/bun-webgpu) bindings. Currently:
-
-- ✅ **WebGPU adapter/device acquisition** works via subprocess probe (prevents FFI event-loop blocking)
-- ✅ **Three.js renderer initialization** works in headless mode with mocked DOM
-- ⚠️ **Frame processing** currently falls back to CPU (GPU readback from Three.js WebGPU in headless Bun is complex)
-
-The infrastructure is in place for GPU-accelerated effects once `readRenderTargetPixelsAsync` becomes reliable in the bun-webgpu environment. For now, `--no-gpu` skips the probe entirely and goes straight to CPU.
-
-**Why the fallback?** Reading pixels back from GPU textures in a headless (no-window) environment requires careful synchronization. Three.js WebGPU's `readRenderTargetPixelsAsync` exists but isn't well-tested in Bun's event loop. The CPU path is fast enough for real-time rendering (24-30 FPS), so this is a "nice to have" optimization, not a blocker.
+Normal startup skips WebGPU entirely. All presets and effects run on the CPU. The experimental `--gpu` switch probes the adapter in a subprocess and tries to initialize Three.js, but still delegates frame processing to the CPU.
 
 ### Code Structure
 
@@ -199,11 +227,14 @@ src/
   pipeline/
     shader-pipeline.ts    GPU pipeline + CPU fallback, factory
     effects.ts            Image effects (CPU implementations)
+    exposure.ts           Smoothed brightness correction
   ascii/
+    render.ts             Cell sampling, palettes and temporal effects
+    presets.ts            Preset names and shortcuts
     ramps.ts              Character ramp presets
     ascii-mapper.ts       Luminance-to-character mapping
   app/
-    viewport.ts           ASCII viewport (drawGrayscaleBuffer)
+    viewport.ts           Full view and live preset gallery
     status-bar.ts         Status display bar
     controls.ts           Keybindings
     app.ts                OpenTUI app composition
@@ -214,33 +245,16 @@ src/
 ## Tests
 
 ```bash
-bun test
+bun run test
 ```
 
 ## Troubleshooting
 
-### GPU Mode Not Working on M1/M2/M3 Macs
+### macOS malloc error or SIGTRAP
 
-**Symptom:** Running without `--no-gpu` causes the app to crash or hang.
+On macOS with Bun 1.3.8 we reproduced a crash during WebAssembly compiler thread cleanup, including with mock video. The project pins Bun 1.4.5 locally. Run `bun install` after pulling the change and launch with `bun run start` or `bun run start:mock`. Running `bun src/index.ts` directly uses your system runtime instead.
 
-**Cause:** The `bun-webgpu` library uses FFI (Foreign Function Interface) to call native WebGPU (Dawn) APIs. On some M1/M2/M3 Macs, `navigator.gpu.requestAdapter()` triggers a **bus error** in the native library layer. This is a known issue with Dawn WebGPU FFI bindings in Bun.
-
-**Status:** Tracked in [oven-sh/bun#19322](https://github.com/oven-sh/bun/issues/19322)
-
-**Workaround:** Use `--no-gpu` to force CPU rendering:
-
-```bash
-bun run src/index.ts --mock --no-gpu
-```
-
-The CPU pipeline is highly optimized and runs at 24-30 FPS without issues. GPU acceleration was intended as a "nice to have" for future shader-based effects, not a requirement.
-
-**Why the subprocess probe?** To prevent the main process from crashing, tui-cam spawns a subprocess that tests `requestAdapter()`. If it crashes or times out (3 seconds), the main process automatically falls back to CPU. This way, the app still works even if GPU init is broken.
-
-**Can I help fix this?** Yes! The issue is in the bun-webgpu native bindings, not in tui-cam. If you're familiar with Zig or FFI debugging:
-- Check out [kommander/bun-webgpu](https://github.com/kommander/bun-webgpu)
-- Run their examples to reproduce the crash
-- Report findings to the bun-webgpu maintainers
+The experimental WebGPU probe can separately crash inside Dawn. Leave `--gpu` off for normal use.
 
 ### Other Issues
 
@@ -251,7 +265,7 @@ The CPU pipeline is highly optimized and runs at 24-30 FPS without issues. GPU a
 - Using a simpler ramp: `--ramp blocks`
 - Disabling effects: ensure effect is `none`
 
-**ffmpeg errors:** Check that your camera is not in use by another app (Zoom, Photo Booth, etc.).
+**FFmpeg errors:** Check that `ffmpeg -version` works and that another app is not using the camera. To select a different FFmpeg binary with AVFoundation support, run `FFMPEG_PATH=/path/to/ffmpeg bun run start`.
 
 ## Credits
 

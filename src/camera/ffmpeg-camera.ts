@@ -9,13 +9,14 @@ export class FfmpegCamera implements CameraSource {
   private frame: Frame | null = null;
   private proc: ReturnType<typeof Bun.spawn> | null = null;
   private readerDone = false;
+  lastError = "";
 
   // Double-buffered frame data to avoid per-frame allocation
   private frameBufA: Uint8ClampedArray;
   private frameBufB: Uint8ClampedArray;
   private useA = true;
 
-  constructor(width: number, height: number, fps: number, cameraIndex = "0") {
+  constructor(width: number, height: number, fps: number, cameraIndex = "0", private readonly cameraFps = 30) {
     this.width = width;
     this.height = height;
     this.fps = fps;
@@ -32,7 +33,7 @@ export class FfmpegCamera implements CameraSource {
     // This lets the webcam capture at its native resolution and avfoundation
     // won't reject an unsupported video_size.
     const args = [
-      "ffmpeg",
+      Bun.env.FFMPEG_PATH || "ffmpeg",
       // input flags -> minimize latency
       "-fflags", "nobuffer",
       "-flags", "low_delay",
@@ -41,11 +42,12 @@ export class FfmpegCamera implements CameraSource {
       "-probesize", "32",
       "-analyzeduration", "0",
       "-f", "avfoundation",
-      "-framerate", String(fps),
+      // AVFoundation requires a hardware mode even when rendering at a lower rate.
+      "-framerate", String(this.cameraFps),
       "-i", cameraIndex,
-      "-vf", `scale=${width}:${height}`,
+      "-vf", `scale=${width}:${height}:force_original_aspect_ratio=increase,format=rgba,crop=${width}:${height}`,
       "-pix_fmt", "rgba",
-      "-r", String(fps), // Force output rate!
+      "-r", String(fps), // Output rate for the terminal
       "-f", "rawvideo",
       "-v", "error",
       "pipe:1",
@@ -143,8 +145,7 @@ export class FfmpegCamera implements CameraSource {
         if (value) {
           const text = decoder.decode(value);
           if (text.trim()) {
-            // Log ffmpeg errors but don't crash
-            console.error("[ffmpeg]", text.trim());
+            this.lastError = (this.lastError + text).slice(-2048);
           }
         }
       }

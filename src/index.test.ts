@@ -177,18 +177,14 @@ test("Config parsing defaults", () => {
   expect(config.effect).toBe("none");
   expect(config.ramp).toBe("standard");
   expect(config.mock).toBe(false);
-  expect(config.gpu).toBe(true); // GPU enabled by default
+  expect(config.gpu).toBe(false);
   expect(config.mirror).toBe(false);
 });
 
-test("Config --no-gpu flag disables GPU", () => {
-  const originalArgv = Bun.argv;
-  Bun.argv = ["bun", "src/index.ts", "--no-gpu"];
-
-  const config = parseConfig();
-  expect(config.gpu).toBe(false);
-
-  Bun.argv = originalArgv;
+test("WebGPU is opt-in and --no-gpu takes precedence", () => {
+  expect(parseConfig(["--gpu"]).gpu).toBe(true);
+  expect(parseConfig(["--gpu", "--no-gpu"]).gpu).toBe(false);
+  expect(parseConfig(["--no-gpu"]).gpu).toBe(false);
 });
 
 test("Mirror effect flips horizontally", () => {
@@ -205,4 +201,11 @@ test("Mirror effect flips horizontally", () => {
   expect(mirrored.data[4]).toBe(30);
   expect(mirrored.data[8]).toBe(20);
   expect(mirrored.data[12]).toBe(10);
+});
+
+test("camera capture rate is independent of the terminal rate", () => {
+  expect(parseConfig([])).toMatchObject({ fps: 24, cameraFps: 30 });
+  expect(parseConfig(["--fps", "15"]).cameraFps).toBe(30);
+  expect(parseConfig(["--camera-fps", "29.97"])).toMatchObject({ fps: 24, cameraFps: 29.97 });
+  expect(() => parseConfig(["--camera-fps", "0"])).toThrow();
 });
