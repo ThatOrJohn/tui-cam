@@ -2,7 +2,7 @@ import type { Frame, CameraSource } from "./types.ts";
 
 export type PatternName = "gradient" | "checkerboard" | "sinewave" | "noise" | "bars" | "circle";
 
-const PATTERNS: PatternName[] = ["gradient", "checkerboard", "sinewave", "noise", "bars", "circle"];
+export const PATTERNS: PatternName[] = ["gradient", "checkerboard", "sinewave", "noise", "bars", "circle"];
 
 export function getNextPattern(current: PatternName): PatternName {
   const idx = PATTERNS.indexOf(current);

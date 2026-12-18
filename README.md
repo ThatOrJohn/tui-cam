@@ -8,12 +8,27 @@ Turn your webcam, screen, photos or videos into live terminal art on macOS. Comp
 
 ## Quick start
 
+### Homebrew on macOS
+
+The [formula](Formula/tui-cam.rb) builds from `main` and includes the pinned Bun runtime. Homebrew installs FFmpeg as a dependency. Once the formula is on `main`, install it from this repository with these commands.
+
+```bash
+brew tap ThatOrJohn/tui-cam https://github.com/ThatOrJohn/tui-cam.git
+brew install --HEAD ThatOrJohn/tui-cam/tui-cam
+tui-cam --doctor
+tui-cam --mock --pattern sinewave --preset thermal
+```
+
+Use `tui-cam` in place of `./tui-cam` in the examples below. To follow the examples that use the sample sunset, use a source checkout.
+
+### From source
+
 Install [Bun](https://bun.sh) 1.3 or later and open a Unicode terminal. The moving test pattern works without FFmpeg, a webcam or screen access.
 
 ```bash
 git clone https://github.com/ThatOrJohn/tui-cam.git
 cd tui-cam
-bun install
+bun install --frozen-lockfile
 ./tui-cam --mock --pattern sinewave --preset thermal
 ```
 
@@ -211,6 +226,17 @@ Vision checks for people in each frame. An empty scene should be transparent, so
 
 ## CLI options
 
+Run each of these commands on its own. They exit before starting the preview.
+
+| Command | What it does |
+| --- | --- |
+| `--help`, `-h` | Show inputs, options, examples and shortcuts. |
+| `--version`, `-v` | Print the package version. |
+| `--list-cameras` | List AVFoundation cameras with their original indices. Use the printed `--camera INDEX` option to select one. Displays and microphones are excluded. |
+| `--doctor` | Check the pinned runtime, OpenTUI, canvas, FFmpeg, AVFoundation input and PAM, GIF and H.264 encoding. Exit 1 if a check fails. |
+
+`--doctor` respects `FFMPEG_PATH` and never opens a camera or display. It cannot confirm device permissions or supported camera rates. A failed media check still allows a mock preview.
+
 <details>
 <summary>Flags, accepted values and defaults</summary>
 
@@ -259,10 +285,13 @@ See the [roadmap](docs/ROADMAP.md) and [original design notes](docs/ARCHITECTURE
 ### Tests
 
 ```bash
+bun run typecheck
 bun run test
 bun run test:smoke
 bun run test:serve  # Mock terminal and browser stream, requires port 8765
 ```
+
+The [macOS workflow](.github/workflows/ci.yml) runs type checking, the fast suite, the minute-long smoke test and a Homebrew install and export check on pushes and pull requests.
 
 The fast suite uses FFmpeg to test file playback and includes CLI startup failures using a missing executable and simulated FFmpeg errors. The separate smoke test runs an animated mock preview in a pseudo-terminal for 60 seconds, checks for updates every five seconds, then presses Q and verifies terminal restoration and a clean exit. `bun run test:serve` checks the mock stream through the browser socket. These checks run without webcam access.
 

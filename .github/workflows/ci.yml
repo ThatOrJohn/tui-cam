@@ -1,0 +1,36 @@
+name: macOS
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install media tools and locked dependencies
+        run: |
+          brew install ffmpeg
+          ffprobe -version
+          bun install --frozen-lockfile
+          ./tui-cam --doctor
+      - run: bun run typecheck
+      - run: bun test
+      - run: bun run test:smoke
+      - name: Install and test the formula from this revision
+        run: |
+          git branch ci-build HEAD
+          brew tap-new --no-git local/tui-cam
+          tap="$(brew --repository local/tui-cam)"
+          sed -e "s|https://github.com/ThatOrJohn/tui-cam.git|file://$GITHUB_WORKSPACE/.git|" \
+              -e 's/branch: "main"/using: :git, branch: "ci-build"/' \
+              Formula/tui-cam.rb > "$tap/Formula/tui-cam.rb"
+          brew install --HEAD local/tui-cam/tui-cam
+          brew test --HEAD local/tui-cam/tui-cam

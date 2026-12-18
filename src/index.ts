@@ -1,3 +1,4 @@
+import { runCommand } from "./cli.ts";
 import { startBrowserSource } from "./browser-source.ts";
 import { VideoRecording } from "./ascii/video.ts";
 import { saveGif } from "./ascii/gif.ts";
@@ -19,6 +20,8 @@ import type { Action } from "./app/controls.ts";
 
 const config = await (async () => {
   try {
+    const exitCode = await runCommand(Bun.argv.slice(2));
+    if (exitCode !== undefined) process.exit(exitCode);
     const options = parseConfig();
     if (options.exportPath) {
       await exportFile(options);

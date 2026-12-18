@@ -1,4 +1,4 @@
-import { cameraName, screenHint } from "./avfoundation.ts";
+import { cameraName, listDevices, screenHint } from "./avfoundation.ts";
 import type { Frame, CameraSource } from "./types.ts";
 
 export class FfmpegCamera implements CameraSource {
@@ -55,16 +55,7 @@ export class FfmpegCamera implements CameraSource {
     const binary = Bun.env.FFMPEG_PATH || "ffmpeg";
     let device = screen ? "Capture screen 0" : "default";
     if (!screen && cameraIndex !== "default") {
-      // FFmpeg exits nonzero even for successful -list_devices queries.
-      let listing: string;
-      try {
-        const list = Bun.spawnSync([binary, "-f", "avfoundation", "-list_devices", "true", "-i", ""],
-          { stdin: "ignore", timeout: 5000 });
-        listing = list.stderr.toString();
-      } catch (error) {
-        throw new Error(`Cannot list cameras. Check FFMPEG_PATH. ${error}`);
-      }
-      device = cameraName(cameraIndex, listing);
+      device = cameraName(cameraIndex, listDevices(binary));
     }
 
     // Scale to exact output dimensions via ffmpeg's scale filter.

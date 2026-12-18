@@ -1,4 +1,8 @@
 #!/bin/sh
 # Use the project's pinned Bun even when invoked through a link on PATH.
 root=$(dirname "$(realpath "$0")")
+if [ ! -x "$root/node_modules/.bin/bun" ]; then
+  echo "tui-cam: Missing pinned Bun. Run 'bun install --frozen-lockfile' in $root or reinstall tui-cam with Homebrew." >&2
+  exit 1
+fi
 exec "$root/node_modules/.bin/bun" "$root/src/index.ts" "$@"
