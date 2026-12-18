@@ -1,6 +1,6 @@
 # tui-cam roadmap
 
-The next goal is a first run on a clean Mac. Install from Homebrew, check the setup, then save a five-second clip within 30 seconds of launching the preview. The [README](../README.md#quick-start) covers available commands.
+The first-run goal is met. A clean Mac installed the stable Homebrew formula and saved a five-second clip in under 30 seconds. The [README](../README.md#quick-start) covers available commands.
 
 Milestone numbers group features. The first stable Homebrew release is [v2.0.0](https://github.com/ThatOrJohn/tui-cam/releases/tag/v2.0.0). Checked items are implemented in the repository. Publication and hardware checks are tracked separately.
 
@@ -15,11 +15,17 @@ Milestone numbers group features. The first stable Homebrew release is [v2.0.0](
 
 ### P1 · Release checks and performance
 
-- [ ] After merging, confirm the first hosted CI run and test the published tap on a clean Mac. Time the first clip with `tui-cam --mock --preset thermal --gif 5`. Check playback and terminal restoration.
-- [x] Choose a release version, align package metadata and create a tag. Add a stable archive URL and checksum to the formula so users can omit `--HEAD`.
-- [ ] **Complete the macOS webcam checklist.** The webcam worked in initial manual testing. Run `bun run start` with the reported 30 fps camera for at least a minute, past the previous 10–28 second crash window. Check framing, exposure, pause, resize, gallery, fullscreen and clean exit with Q. Confirm the camera turns off and the terminal is restored.
-- [ ] Verify live macOS screen capture manually. Check denied and granted access, fullscreen identification, and that quitting stops capture. Automated tests use simulated inputs.
-- [ ] Benchmark all ten presets with the same mock input at 80×24, 120×40 and 200×60. Record displayed FPS, peak memory, dropped frames and median and p95 frame times. Compare preview, recording and OBS before choosing optimization targets.
+- [x] [Hosted macOS CI](https://github.com/ThatOrJohn/tui-cam/actions/runs/50230187213) installed from the public tap without a checkout. `tui-cam --mock --preset thermal --gif 5` saved in 6.57 seconds. FFprobe decoded 59 frames over 5.00 seconds and the terminal was restored.
+- [x] Release v2.0.0 with matching package metadata, a Git tag and a checksummed Homebrew archive. The default install now tracks stable releases.
+- [x] Run a physical webcam past the previous 10–28 second crash window. The Logitech BRIO preview ran for 62 seconds with 30 fps requested at capture and 24 fps targeted for display. Verified frame updates, pause and resume, resize from 100×30 to 80×24, gallery, fullscreen and Q. The terminal was restored, FFmpeg exited and macOS reported the camera idle.
+- [ ] Visually confirm webcam framing and exposure. Automated checks verified the grid size and luminance variation only.
+- [x] Confirm a real macOS screen permission denial exits with code 1 and recovery instructions before starting capture.
+- [ ] On a Mac with screen access granted, verify the SCREEN 0 indicator during fullscreen and gallery use, then confirm Q stops capture. Simulated inputs cover these paths in CI.
+- [x] [Benchmark all ten presets](BENCHMARKS.md) at three terminal sizes with preview, recording and an active OBS Browser Source client.
+
+### Performance follow-up
+
+- [ ] Profile Braille drawing and PNG encoding separately while serving a Browser Source. Compare terminal and client FPS with Thermal on the same input.
 
 ### Small fixes
 

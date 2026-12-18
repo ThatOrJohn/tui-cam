@@ -280,7 +280,7 @@ Run each of these commands on its own. They exit before starting the preview.
 
 FFmpeg or the mock generator supplies RGBA frames. The CPU pipeline applies webcam exposure correction, optional person segmentation, mirroring and effects. The [cell renderer](src/ascii/render.ts) samples the center crop and assigns glyphs and colors. [OpenTUI](https://opentui.com) draws the terminal view. Captures use the styled cells directly, and OBS gets a separate fixed-size render over a local WebSocket.
 
-See the [roadmap](docs/ROADMAP.md) and [original design notes](docs/ARCHITECTURE.md).
+See the [roadmap](docs/ROADMAP.md), [performance measurements](docs/BENCHMARKS.md) and [original design notes](docs/ARCHITECTURE.md).
 
 ### Tests
 
