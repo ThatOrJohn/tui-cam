@@ -2,7 +2,7 @@
 
 The next goal is a first run on a clean Mac. Install from Homebrew, check the setup, then save a five-second clip within 30 seconds of launching the preview. The [README](../README.md#quick-start) covers available commands.
 
-Milestone numbers group features. The package still reports 1.0.0. Checked items are implemented in the repository. Publication and hardware checks are tracked separately.
+Milestone numbers group features. The first stable Homebrew release is [v2.0.0](https://github.com/ThatOrJohn/tui-cam/releases/tag/v2.0.0). Checked items are implemented in the repository. Publication and hardware checks are tracked separately.
 
 ## Release readiness
 
@@ -16,7 +16,7 @@ Milestone numbers group features. The package still reports 1.0.0. Checked items
 ### P1 · Release checks and performance
 
 - [ ] After merging, confirm the first hosted CI run and test the published tap on a clean Mac. Time the first clip with `tui-cam --mock --preset thermal --gif 5`. Check playback and terminal restoration.
-- [ ] Choose a release version, align package metadata and create a tag. Add a stable archive URL and checksum to the formula so users can omit `--HEAD`.
+- [x] Choose a release version, align package metadata and create a tag. Add a stable archive URL and checksum to the formula so users can omit `--HEAD`.
 - [ ] **Complete the macOS webcam checklist.** The webcam worked in initial manual testing. Run `bun run start` with the reported 30 fps camera for at least a minute, past the previous 10–28 second crash window. Check framing, exposure, pause, resize, gallery, fullscreen and clean exit with Q. Confirm the camera turns off and the terminal is restored.
 - [ ] Verify live macOS screen capture manually. Check denied and granted access, fullscreen identification, and that quitting stops capture. Automated tests use simulated inputs.
 - [ ] Benchmark all ten presets with the same mock input at 80×24, 120×40 and 200×60. Record displayed FPS, peak memory, dropped frames and median and p95 frame times. Compare preview, recording and OBS before choosing optimization targets.

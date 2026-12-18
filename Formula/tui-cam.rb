@@ -1,6 +1,8 @@
 class TuiCam < Formula
   desc "Turn a camera, screen or local media into terminal art"
   homepage "https://github.com/ThatOrJohn/tui-cam"
+  url "https://github.com/ThatOrJohn/tui-cam/releases/download/v2.0.0/tui-cam-2.0.0.tar.gz"
+  sha256 "b90ab6d487679c9fed7823414700af0aab717b3eb28087b25a09e16ffee0c62e"
   license "MIT"
   head "https://github.com/ThatOrJohn/tui-cam.git", branch: "main"
 
@@ -30,6 +32,7 @@ class TuiCam < Formula
   end
 
   test do
+    assert_equal version.to_s, shell_output("#{bin}/tui-cam --version").strip unless version.head?
     assert_match "Usage:", shell_output("#{bin}/tui-cam --help")
     assert_match "libx264", shell_output("#{bin}/tui-cam --doctor")
     (testpath/"sample.ppm").write "P3\n2 1\n255\n0 0 0 255 255 255\n"

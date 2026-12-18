@@ -49,7 +49,8 @@ jobs:
         run: |
           brew tap ThatOrJohn/tui-cam https://github.com/ThatOrJohn/tui-cam.git
           test "$(git -C "$(brew --repository thatorjohn/tui-cam)" rev-parse HEAD)" = "$GITHUB_SHA"
-          brew install --HEAD ThatOrJohn/tui-cam/tui-cam
+          brew install ThatOrJohn/tui-cam/tui-cam
           tui-cam --version
           tui-cam --doctor
-          brew test --HEAD ThatOrJohn/tui-cam/tui-cam
+          brew test ThatOrJohn/tui-cam/tui-cam
+          "$(brew --prefix tui-cam)/libexec/bun" "$(brew --repository thatorjohn/tui-cam)/scripts/installed-smoke.ts"
