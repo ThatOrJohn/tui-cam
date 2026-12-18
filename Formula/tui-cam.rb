@@ -7,6 +7,9 @@ class TuiCam < Formula
   depends_on "ffmpeg"
   depends_on :macos
 
+  # OpenTUI ships a signed dylib without header space for a longer absolute ID.
+  preserve_rpath
+
   # Keep the runtime in sync with package.json. No global Bun installation needed.
   resource "bun" do
     if Hardware::CPU.arm?
