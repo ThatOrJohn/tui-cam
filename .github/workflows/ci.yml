@@ -4,6 +4,10 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: macos-latest
@@ -25,6 +29,7 @@ jobs:
       - run: bun test
       - run: bun run test:smoke
       - name: Install and test the formula from this revision
+        if: github.ref != 'refs/heads/main'
         run: |
           git branch ci-build HEAD
           brew tap-new --no-git local/tui-cam
@@ -34,3 +39,17 @@ jobs:
               Formula/tui-cam.rb > "$tap/Formula/tui-cam.rb"
           brew install --HEAD local/tui-cam/tui-cam
           brew test --HEAD local/tui-cam/tui-cam
+
+  published-tap:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install from the public tap without a checkout
+        run: |
+          brew tap ThatOrJohn/tui-cam https://github.com/ThatOrJohn/tui-cam.git
+          test "$(git -C "$(brew --repository thatorjohn/tui-cam)" rev-parse HEAD)" = "$GITHUB_SHA"
+          brew install --HEAD ThatOrJohn/tui-cam/tui-cam
+          tui-cam --version
+          tui-cam --doctor
+          brew test --HEAD ThatOrJohn/tui-cam/tui-cam

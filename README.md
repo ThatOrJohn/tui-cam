@@ -10,7 +10,7 @@ Turn your webcam, screen, photos or videos into live terminal art on macOS. Comp
 
 ### Homebrew on macOS
 
-The [formula](Formula/tui-cam.rb) builds from `main` and includes the pinned Bun runtime. Homebrew installs FFmpeg as a dependency. Once the formula is on `main`, install it from this repository with these commands.
+The [formula](Formula/tui-cam.rb) builds from `main` and includes the pinned Bun runtime. Homebrew installs FFmpeg as a dependency. Install it from this repository with these commands.
 
 ```bash
 brew tap ThatOrJohn/tui-cam https://github.com/ThatOrJohn/tui-cam.git
